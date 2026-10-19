@@ -1,0 +1,100 @@
+# Producción: docker compose -f docker-compose.prod.yml up -d --build
+# Variables en .env (copiar desde .env.prod.example). Guía completa en DEPLOY.md.
+name: fire-stock-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Define POSTGRES_SUPERUSER_PASSWORD en .env}
+      POSTGRES_DB: postgres
+      APP_DB_NAME: fire_stock
+      APP_DB_USER: fire_stock_app
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Define APP_DB_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fire_stock"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Sin "ports": la base de datos solo es accesible dentro de la red de Docker
+    networks: [interna]
+
+  # Aplica las migraciones pendientes y termina; la API espera a que acabe bien
+  migrate:
+    build:
+      context: ./backend
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://fire_stock_app:${APP_DB_PASSWORD}@db:5432/fire_stock?schema=public
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    networks: [interna]
+
+  api:
+    build:
+      context: ./backend
+      target: runtime
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://fire_stock_app:${APP_DB_PASSWORD}@db:5432/fire_stock?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-30}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-10}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Sin "ports": solo nginx (servicio web) llega a la API
+    networks: [interna]
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-80}:80"
+      # HTTPS (ver DEPLOY.md):
+      # - "443:443"
+    # volumes:
+    #   - ./deploy/nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
+    #   - ./deploy/certs:/etc/nginx/certs:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [interna]
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/scripts/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: fire_stock_app
+      PGPASSWORD: ${APP_DB_PASSWORD}
+      PGDATABASE: fire_stock
+      RETENCION_DIAS: ${BACKUP_RETENCION_DIAS:-30}
+      INTERVALO_SEG: ${BACKUP_INTERVALO_SEG:-86400}
+      TZ: ${TZ:-America/Santiago}
+    volumes:
+      - ./deploy/backup/backup.sh:/scripts/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [interna]
+
+volumes:
+  pgdata:
+
+networks:
+  interna:

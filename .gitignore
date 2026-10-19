@@ -12,3 +12,8 @@ Thumbs.db
 *.db
 *.db-journal
 backend/backup/
+
+# Producción: respaldos y certificados quedan solo en el servidor
+backups/
+deploy/certs/
+deploy/nginx/https.conf

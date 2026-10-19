@@ -8,6 +8,8 @@ Sistema web de inventario para **Fire Prevention SPA**: catálogo de productos, 
 | Backend (`backend/`) | Node.js, Express 5, Prisma 6 |
 | Base de datos | PostgreSQL 16 (Docker) |
 
+**Producción:** la guía para instalar en un servidor Linux con Docker (HTTPS, respaldos y actualizaciones) está en [DEPLOY.md](DEPLOY.md).
+
 ## Requisitos
 
 - Node.js **22.13 o superior** (ver `.nvmrc`)
