@@ -1,13 +1,14 @@
-import  {
+import {
   useEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useAuth } from "../../app/AuthContext";
+import { useAuth } from "../../app/auth";
 
-const INACTIVITY_LIMIT_MS = 60 * 1000;
-const WARNING_DURATION_MS = 15 * 1000;
+// Cierre de sesión por inactividad: 15 minutos, con aviso 1 minuto antes
+const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
+const WARNING_DURATION_MS = 60 * 1000;
 const WARNING_DURATION_SECONDS = WARNING_DURATION_MS / 1000;
 
 interface SessionTimeoutManagerProps {
@@ -52,7 +53,7 @@ export function SessionTimeoutManager({
 
     const warningDelay = INACTIVITY_LIMIT_MS - WARNING_DURATION_MS;
 
-    // Timer para mostrar el aviso 30s antes de cerrar sesión
+    // Timer para mostrar el aviso antes de cerrar sesión
     warningTimeoutRef.current = window.setTimeout(() => {
       setShowWarning(true);
       setSecondsLeft(WARNING_DURATION_SECONDS);

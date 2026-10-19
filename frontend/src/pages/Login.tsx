@@ -1,7 +1,7 @@
 // src/pages/Login.tsx
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useAuth } from "../app/AuthContext";
+import { useAuth } from "../app/auth";
 
 export default function LoginPage() {
   const { login } = useAuth();

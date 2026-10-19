@@ -1,6 +1,6 @@
 // services/ingresoService.js
-const { PrismaClient, RefTipo, TipoDocumento } = require("@prisma/client");
-const prisma = new PrismaClient();
+const { RefTipo, TipoDocumento } = require("@prisma/client");
+const prisma = require("../db");
 
 const {
   registrarEntradaCompra,

@@ -8,7 +8,7 @@ import MovementsPage from "./pages/Movements";
 import IngresosPage from "./pages/Ingresos";
 import LoginPage from "./pages/Login";
 import DashboardPage from "./pages/Dashboard";
-import { useAuth } from "./app/AuthContext";
+import { useAuth } from "./app/auth";
 import DevolucionesProveedorPage from "./pages/DevolucionesProveedor";
 import CentroCostosPage from "./pages/CentroCostos";
 import RetornosProyectoPage from "./pages/RetornosProyecto";
@@ -48,7 +48,12 @@ export default function App() {
             {/* Panel principal */}
             <Route path="/" element={<DashboardPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/usuarios" element={<UsuariosPage />} />
+            <Route
+              path="/usuarios"
+              element={
+                user.role === "ADMIN" ? <UsuariosPage /> : <Navigate to="/404" replace />
+              }
+            />
 
             {/* Inventario */}
             <Route path="/productos" element={<ProductsPage />} />

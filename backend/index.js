@@ -1,10 +1,20 @@
-require("dotenv").config();
+const config = require("./config");
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
+const cookieParser = require("cookie-parser");
 const bcrypt = require("bcryptjs");
-const { PrismaClient, RefTipo, ProyectoMovTipo, Prisma } = require("@prisma/client");
+const { RefTipo, ProyectoMovTipo } = require("@prisma/client");
+const prisma = require("./db");
+const {
+  ROLES,
+  routerAuth,
+  iniciarSesion,
+  requerirSesion,
+  requerirRol,
+  soloLecturaSalvoEscritores,
+} = require("./auth");
 
-const prisma = new PrismaClient();
 const app = express();
 
 // Services de negocio (PPP, stock, etc.)
@@ -76,90 +86,33 @@ function csvEscape(s) {
    Middlewares
    ========================= */
 
-app.use(
-  cors({
-    origin: true,
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS", "PUT"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
+app.set("trust proxy", config.trustProxy);
+app.use(helmet());
+
+// En producción frontend y API comparten origen (proxy), así que CORS solo se
+// habilita si se configura CORS_ORIGIN explícitamente.
+if (config.corsOrigins.length > 0) {
+  app.use(cors({ origin: config.corsOrigins, credentials: true }));
+}
 
 app.use(express.json());
+app.use(cookieParser());
 
-app.use((req, _res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-  next();
-});
+if (process.env.NODE_ENV !== "test") {
+  app.use((req, _res, next) => {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+    next();
+  });
+}
 
-// Health
+// Rutas públicas
 app.get("/health", (_req, res) => res.json({ ok: true }));
+app.use("/auth", routerAuth);
 
-/* =========================
-   Auth
-   ========================= */
-
-app.post("/login", async (req, res) => {
-  try {
-    const { email, password } = req.body || {};
-    console.log("[POST /login] body:", req.body);
-
-    if (!email || !password) {
-      return res
-        .status(400)
-        .json({ error: "Email y contraseña son obligatorios" });
-    }
-
-    const emailNorm = String(email).trim().toLowerCase();
-
-    const user = await prisma.user.findUnique({
-      where: { email: emailNorm },
-    });
-
-    if (!user) {
-      console.warn("[POST /login] usuario no encontrado:", emailNorm);
-      return res.status(401).json({ error: "Credenciales inválidas" });
-    }
-
-    const stored = user.passwordHash || user.password || null;
-
-    if (!stored) {
-      console.error("[POST /login] Usuario sin password en BD");
-      return res
-        .status(500)
-        .json({ error: "Usuario sin contraseña configurada" });
-    }
-
-    let ok = false;
-    if (
-      typeof stored === "string" &&
-      stored.startsWith("$2") &&
-      stored.length > 30
-    ) {
-      // bcrypt
-      ok = await bcrypt.compare(String(password), stored);
-    } else {
-      // texto plano (para pruebas)
-      ok = String(password) === String(stored);
-    }
-
-    if (!ok) {
-      console.warn("[POST /login] password incorrecto para:", emailNorm);
-      return res.status(401).json({ error: "Credenciales inválidas" });
-    }
-
-    const role = user.role || user.rol || "WAREHOUSE";
-
-    return res.json({
-      email: user.email,
-      role,
-    });
-  } catch (e) {
-    console.error("[POST /login] Error:", e);
-    return res
-      .status(500)
-      .json({ error: "Error interno al iniciar sesión" });
-  }
-});
+// Todo lo que sigue exige sesión. Usuarios: solo ADMIN. Escrituras: ADMIN o WAREHOUSE.
+app.use(requerirSesion);
+app.use("/usuarios", requerirRol("ADMIN"));
+app.use(soloLecturaSalvoEscritores);
 
 /* =========================
    Productos
@@ -2831,173 +2784,234 @@ app.get("/usuarios", async (_req, res) => {
   }
 });
 
+const INCLUDE_WORKER = {
+  worker: { select: { id: true, fullName: true, rut: true } },
+};
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD = 8;
+
+function usuarioRespuesta(u) {
+  return {
+    id: u.id,
+    email: u.email,
+    role: u.role,
+    isActive: u.isActive,
+    createdAt: u.createdAt,
+    updatedAt: u.updatedAt,
+    worker: u.worker,
+  };
+}
+
+// Error de regla de negocio con el código HTTP que corresponde
+class ErrorNegocio extends Error {
+  constructor(status, mensaje) {
+    super(mensaje);
+    this.status = status;
+  }
+}
+
+function responderErrorUsuarios(res, e, contexto, mensaje500) {
+  if (e instanceof ErrorNegocio) {
+    return res.status(e.status).json({ error: e.message });
+  }
+  if (e?.code === "P2002") {
+    return res.status(409).json({ error: "Ya existe un usuario con ese email." });
+  }
+  if (e?.code === "P2034") {
+    return res
+      .status(409)
+      .json({ error: "Otro cambio se hizo al mismo tiempo. Intenta nuevamente." });
+  }
+  console.error(`[${contexto}] Error:`, e);
+  return res.status(500).json({ error: mensaje500 });
+}
+
+// Impide dejar el sistema sin administradores activos
+async function asegurarOtroAdminActivo(tx, idExcluido) {
+  const otros = await tx.user.count({
+    where: { role: "ADMIN", isActive: true, id: { not: idExcluido } },
+  });
+  if (otros === 0) {
+    throw new ErrorNegocio(409, "Debe quedar al menos un administrador activo.");
+  }
+}
+
 // Crear usuario
 app.post("/usuarios", async (req, res) => {
   try {
     const { email, role, isActive = true, password } = req.body || {};
+    const emailNorm =
+      typeof email === "string" ? email.trim().toLowerCase() : "";
 
-    if (!email || !role) {
+    if (!EMAIL_VALIDO.test(emailNorm)) {
+      return res.status(400).json({ error: "Email inválido." });
+    }
+    if (!ROLES.includes(role)) {
       return res
         .status(400)
-        .json({ error: "Email y rol son obligatorios" });
+        .json({ error: `Rol inválido. Valores permitidos: ${ROLES.join(", ")}.` });
     }
-
-    if (!password || String(password).trim().length < 8) {
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({ error: "isActive debe ser booleano." });
+    }
+    if (typeof password !== "string" || password.length < MIN_PASSWORD) {
       return res.status(400).json({
-        error:
-          "La contraseña es obligatoria y debe tener al menos 8 caracteres",
+        error: `La contraseña es obligatoria y debe tener al menos ${MIN_PASSWORD} caracteres.`,
       });
     }
-
-    const emailNorm = String(email).trim().toLowerCase();
-
-    const existing = await prisma.user.findUnique({
-      where: { email: emailNorm },
-    });
-    if (existing) {
-      return res
-        .status(409)
-        .json({ error: "Ya existe un usuario con ese email" });
-    }
-
-    const passwordHash = await bcrypt.hash(
-      String(password),
-      10
-    );
 
     const user = await prisma.user.create({
       data: {
         email: emailNorm,
         role,
-        isActive: Boolean(isActive),
-        passwordHash,
+        isActive,
+        passwordHash: await bcrypt.hash(password, 10),
       },
-      include: {
-        worker: {
-          select: {
-            id: true,
-            fullName: true,
-            rut: true,
-          },
-        },
-      },
+      include: INCLUDE_WORKER,
     });
 
-    res.status(201).json({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-      worker: user.worker,
-    });
+    res.status(201).json(usuarioRespuesta(user));
   } catch (e) {
-    console.error("[POST /usuarios] Error:", e);
-    res
-      .status(500)
-      .json({ error: "Error al crear usuario" });
+    responderErrorUsuarios(res, e, "POST /usuarios", "Error al crear usuario.");
   }
 });
 
-// Actualizar usuario (email/rol/estado y, opcionalmente, password)
+// Actualizar usuario (email/rol/estado y, opcionalmente, contraseña)
 app.put("/usuarios/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "ID inválido." });
+  }
+
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res
-        .status(400)
-        .json({ error: "ID inválido" });
-    }
-
     const { email, role, isActive, password } = req.body || {};
-
     const data = {};
 
     if (email !== undefined) {
-      data.email = String(email).trim().toLowerCase();
+      const emailNorm = String(email).trim().toLowerCase();
+      if (!EMAIL_VALIDO.test(emailNorm)) {
+        return res.status(400).json({ error: "Email inválido." });
+      }
+      data.email = emailNorm;
     }
     if (role !== undefined) {
+      if (!ROLES.includes(role)) {
+        return res
+          .status(400)
+          .json({ error: `Rol inválido. Valores permitidos: ${ROLES.join(", ")}.` });
+      }
       data.role = role;
     }
-    if (typeof isActive === "boolean") {
+    if (isActive !== undefined) {
+      if (typeof isActive !== "boolean") {
+        return res.status(400).json({ error: "isActive debe ser booleano." });
+      }
       data.isActive = isActive;
     }
-
-    if (password && String(password).trim().length > 0) {
-      if (String(password).length < 8) {
+    if (password !== undefined && password !== null && password !== "") {
+      if (typeof password !== "string" || password.length < MIN_PASSWORD) {
         return res.status(400).json({
-          error:
-            "La nueva contraseña debe tener al menos 8 caracteres",
+          error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`,
         });
       }
-      data.passwordHash = await bcrypt.hash(
-        String(password),
-        10
-      );
+      data.passwordHash = await bcrypt.hash(password, 10);
     }
 
-    const user = await prisma.user.update({
-      where: { id },
-      data,
-      include: {
-        worker: {
-          select: {
-            id: true,
-            fullName: true,
-            rut: true,
-          },
-        },
+    const user = await prisma.$transaction(
+      async (tx) => {
+        const actual = await tx.user.findUnique({ where: { id } });
+        if (!actual) throw new ErrorNegocio(404, "Usuario no encontrado.");
+
+        const cambiaRol = data.role !== undefined && data.role !== actual.role;
+        const cambiaEstado =
+          data.isActive !== undefined && data.isActive !== actual.isActive;
+
+        if (actual.id === req.user.id && (cambiaRol || data.isActive === false)) {
+          throw new ErrorNegocio(
+            409,
+            "No puedes cambiar tu propio rol ni desactivar tu propia cuenta."
+          );
+        }
+        if (
+          actual.role === "ADMIN" &&
+          actual.isActive &&
+          (cambiaRol || data.isActive === false)
+        ) {
+          await asegurarOtroAdminActivo(tx, id);
+        }
+
+        // Cambiar credenciales cierra las sesiones abiertas de ese usuario
+        const invalidarSesiones = Boolean(data.passwordHash) || cambiaRol || cambiaEstado;
+
+        return tx.user.update({
+          where: { id },
+          data: invalidarSesiones
+            ? { ...data, tokenVersion: { increment: 1 } }
+            : data,
+          include: INCLUDE_WORKER,
+        });
       },
-    });
+      { isolationLevel: "Serializable" }
+    );
 
-    res.json({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-      worker: user.worker,
-    });
-  } catch (e) {
-    console.error("[PUT /usuarios/:id] Error:", e);
-    if (e.code === "P2002") {
-      return res.status(409).json({
-        error: "Ya existe otro usuario con ese email",
-      });
+    // Si el usuario cambió su propia contraseña, renovamos su sesión
+    if (user.id === req.user.id && user.tokenVersion !== req.user.tokenVersion) {
+      iniciarSesion(res, user);
     }
-    res
-      .status(500)
-      .json({ error: "Error al actualizar usuario" });
+
+    res.json(usuarioRespuesta(user));
+  } catch (e) {
+    responderErrorUsuarios(res, e, "PUT /usuarios/:id", "Error al actualizar usuario.");
   }
 });
 
 // Eliminar usuario
 app.delete("/usuarios/:id", async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res
-        .status(400)
-        .json({ error: "ID inválido" });
-    }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "ID inválido." });
+  }
+  if (id === req.user.id) {
+    return res.status(409).json({ error: "No puedes eliminar tu propia cuenta." });
+  }
 
-    await prisma.user.delete({ where: { id } });
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const actual = await tx.user.findUnique({ where: { id } });
+        if (!actual) throw new ErrorNegocio(404, "Usuario no encontrado.");
+        if (actual.role === "ADMIN" && actual.isActive) {
+          await asegurarOtroAdminActivo(tx, id);
+        }
+        await tx.user.delete({ where: { id } });
+      },
+      { isolationLevel: "Serializable" }
+    );
     res.status(204).send();
   } catch (e) {
-    console.error("[DELETE /usuarios/:id] Error:", e);
-    res
-      .status(500)
-      .json({ error: "Error al eliminar usuario" });
+    responderErrorUsuarios(res, e, "DELETE /usuarios/:id", "Error al eliminar usuario.");
   }
 });
 
 /* =========================
-   Start server
+   Errores no controlados y arranque
    ========================= */
 
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`API on http://0.0.0.0:${PORT}`);
+// Respuesta genérica al cliente; el detalle queda solo en el log del servidor
+app.use((err, req, res, _next) => {
+  if (err.type === "entity.parse.failed") {
+    return res
+      .status(400)
+      .json({ error: "El cuerpo de la petición no es JSON válido." });
+  }
+  console.error(`[${req.method} ${req.originalUrl}] Error no controlado:`, err);
+  res.status(500).json({ error: "Error interno del servidor." });
 });
+
+if (require.main === module) {
+  app.listen(config.port, "0.0.0.0", () => {
+    console.log(`API en http://0.0.0.0:${config.port}`);
+  });
+}
+
+module.exports = app;

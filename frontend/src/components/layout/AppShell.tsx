@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { useAuth } from "../../app/AuthContext";
+import { ROLE_LABELS, useAuth } from "../../app/auth";
 import { SessionTimeoutManager } from "../session/SessionTimeoutManager";
 
 import fpLogo from "../../assets/fp-icon.png";
@@ -203,7 +203,7 @@ export default function AppShell({ children }: AppShellProps) {
                     {user.email}
                   </div>
                   <div className="text-[11px] uppercase tracking-wide text-slate-500">
-                    {user.role}
+                    {ROLE_LABELS[user.role] ?? user.role}
                   </div>
                 </div>
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-600 text-xs font-semibold text-white shadow-sm">

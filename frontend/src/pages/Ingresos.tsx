@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCategorias } from "../api/catalogs";
-import { API_URL } from "../lib/config";
+import { API_URL, apiUrl } from "../lib/config";
 
 /* =========================
    Tipos
@@ -128,13 +128,11 @@ function money(n: number) {
 }
 
 async function buscarProductos(term: string): Promise<ProductoBusqueda[]> {
-  const url = new URL("/productos", API_URL);
-  url.searchParams.set("page", "1");
-  url.searchParams.set("pageSize", "20");
+  const params: Record<string, string> = { page: "1", pageSize: "20" };
   if (term.trim()) {
-    url.searchParams.set("q", term.trim());
+    params.q = term.trim();
   }
-  const res = await fetch(url.toString());
+  const res = await fetch(apiUrl("/productos", params));
   if (!res.ok) {
     throw new Error("Error buscando productos");
   }
@@ -157,10 +155,7 @@ async function buscarProductos(term: string): Promise<ProductoBusqueda[]> {
    ========================= */
 
 async function fetchIngresos(): Promise<IngresosResponse> {
-  const url = new URL("/ingresos", API_URL);
-  url.searchParams.set("page", "1");
-  url.searchParams.set("pageSize", "20");
-  const res = await fetch(url.toString());
+  const res = await fetch(apiUrl("/ingresos", { page: "1", pageSize: "20" }));
   if (!res.ok) {
     throw new Error("Error cargando ingresos");
   }
@@ -168,12 +163,11 @@ async function fetchIngresos(): Promise<IngresosResponse> {
 }
 
 async function fetchProveedores(search: string): Promise<Proveedor[]> {
-  const url = new URL("/proveedores", API_URL);
-  url.searchParams.set("incluirInactivos", "0");
+  const params: Record<string, string> = { incluirInactivos: "0" };
   if (search.trim()) {
-    url.searchParams.set("q", search.trim());
+    params.q = search.trim();
   }
-  const res = await fetch(url.toString());
+  const res = await fetch(apiUrl("/proveedores", params));
   if (!res.ok) throw new Error("Error cargando proveedores");
   return res.json();
 }
