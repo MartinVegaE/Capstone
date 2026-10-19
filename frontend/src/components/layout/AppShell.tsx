@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { ROLE_LABELS, useAuth } from "../../app/auth";
 import { SessionTimeoutManager } from "../session/SessionTimeoutManager";
+import { CambiarPasswordDialog } from "../session/CambiarPasswordDialog";
 
 import fpLogo from "../../assets/fp-icon.png";
 
@@ -13,6 +14,7 @@ interface AppShellProps {
 export default function AppShell({ children }: AppShellProps) {
   const { user, logout } = useAuth();
   const [flowsOpen, setFlowsOpen] = useState(true);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const baseLink =
     "group flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
@@ -211,7 +213,14 @@ export default function AppShell({ children }: AppShellProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={logout}
+                  onClick={() => setPasswordOpen(true)}
+                  className="hidden rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 sm:inline-flex"
+                >
+                  Cambiar contraseña
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
                   className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
                 >
                   Cerrar sesión
@@ -219,6 +228,11 @@ export default function AppShell({ children }: AppShellProps) {
               </div>
             )}
           </header>
+
+          <CambiarPasswordDialog
+            abierto={passwordOpen}
+            onCerrar={() => setPasswordOpen(false)}
+          />
 
           <main className="flex-1 px-4 py-4 md:px-6 md:py-6">
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">

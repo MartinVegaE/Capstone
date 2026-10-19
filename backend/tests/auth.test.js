@@ -11,12 +11,25 @@ const {
   iniciarSesion,
 } = require("./helpers");
 
-let admin, bodega, chofer;
+let admin, chofer;
+const ahora = () => Math.floor(Date.now() / 1000);
+
+function tokenDe(user, claims = {}) {
+  const t = ahora();
+  return jwt.sign(
+    { sub: String(user.id), tv: user.tokenVersion, at: t, exp: t + 30 * 60, ...claims },
+    process.env.JWT_SECRET
+  );
+}
+
+function cookieDeSesion(res) {
+  return (res.headers["set-cookie"] || []).find((c) => c.startsWith("fs_session="));
+}
 
 before(async () => {
   await prepararBaseDeDatos();
   admin = await crearUsuario("admin@test.cl", "ADMIN");
-  bodega = await crearUsuario("bodega@test.cl", "WAREHOUSE");
+  await crearUsuario("bodega@test.cl", "WAREHOUSE");
   chofer = await crearUsuario("chofer@test.cl", "DRIVER");
 });
 
@@ -42,7 +55,7 @@ describe("Rutas públicas y sin sesión", () => {
   });
 });
 
-describe("Login", () => {
+describe("Login y sesión", () => {
   it("rechaza contraseña incorrecta y email inexistente con el mismo mensaje", async () => {
     const malaClave = await request(app)
       .post("/auth/login")
@@ -63,17 +76,27 @@ describe("Login", () => {
       .expect(400);
   });
 
-  it("emite una cookie httpOnly SameSite=Strict y no expone el hash", async () => {
+  it("no acepta cuentas con contraseñas guardadas en texto plano", async () => {
+    await prisma.user.create({
+      data: { email: "legado@test.cl", role: "ADMIN", passwordHash: "clave-plana-antigua" },
+    });
+    await request(app)
+      .post("/auth/login")
+      .send({ email: "legado@test.cl", password: "clave-plana-antigua" })
+      .expect(401);
+  });
+
+  it("emite una cookie de sesión httpOnly SameSite=Strict, sin vencimiento persistente", async () => {
     const res = await request(app)
       .post("/auth/login")
       .send({ email: "ADMIN@test.cl ", password: PASSWORD })
       .expect(200);
 
     assert.deepEqual(res.body.user, { id: admin.id, email: "admin@test.cl", role: "ADMIN" });
-    const cookie = res.headers["set-cookie"].join(";");
-    assert.match(cookie, /fs_session=/);
+    const cookie = cookieDeSesion(res);
     assert.match(cookie, /HttpOnly/i);
     assert.match(cookie, /SameSite=Strict/i);
+    assert.doesNotMatch(cookie, /Max-Age|Expires/i);
   });
 
   it("/auth/me devuelve el usuario de la sesión", async () => {
@@ -83,22 +106,46 @@ describe("Login", () => {
     await request(app).get("/auth/me").expect(401);
   });
 
-  it("rechaza tokens manipulados, firmados con otro secreto o sin firma", async () => {
-    const otroSecreto = jwt.sign({ sub: String(admin.id), tv: 0 }, "otro-secreto-de-al-menos-32-caracteres");
-    const sinFirma = jwt.sign({ sub: String(admin.id), tv: 0 }, null, { algorithm: "none" });
+  it("rechaza tokens manipulados, firmados con otro secreto, sin firma o sin hora de inicio", async () => {
+    const otroSecreto = jwt.sign({ sub: String(admin.id), tv: 0, at: ahora() }, "otro-secreto-de-al-menos-32-caracteres");
+    const sinFirma = jwt.sign({ sub: String(admin.id), tv: 0, at: ahora() }, null, { algorithm: "none" });
+    const sinInicio = jwt.sign({ sub: String(admin.id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "5m" });
 
-    for (const token of ["basura", otroSecreto, sinFirma]) {
-      await request(app)
-        .get("/productos")
-        .set("Cookie", `fs_session=${token}`)
-        .expect(401);
+    for (const token of ["basura", otroSecreto, sinFirma, sinInicio]) {
+      await request(app).get("/productos").set("Cookie", `fs_session=${token}`).expect(401);
     }
   });
 
-  it("logout borra la sesión", async () => {
-    const agente = await iniciarSesion("bodega@test.cl");
-    await agente.post("/auth/logout").expect(204);
-    await agente.get("/auth/me").expect(401);
+  it("renueva la sesión con el uso, pero no más allá del tope absoluto", async () => {
+    const usuario = await prisma.user.findUnique({ where: { id: admin.id } });
+
+    // A la mitad de la ventana de inactividad: se renueva
+    const porVencer = tokenDe(usuario, { at: ahora() - 20 * 60, exp: ahora() + 5 * 60 });
+    const renovada = await request(app)
+      .get("/auth/me")
+      .set("Cookie", `fs_session=${porVencer}`)
+      .expect(200);
+    assert.ok(cookieDeSesion(renovada), "debería emitir una cookie renovada");
+
+    // Pasado el tope de horas desde el login: no se renueva
+    const vieja = tokenDe(usuario, { at: ahora() - 11 * 3600, exp: ahora() + 5 * 60 });
+    const sinRenovar = await request(app)
+      .get("/auth/me")
+      .set("Cookie", `fs_session=${vieja}`)
+      .expect(200);
+    assert.equal(cookieDeSesion(sinRenovar), undefined);
+  });
+
+  it("logout revoca el token aunque alguien lo haya copiado", async () => {
+    const login = await request(app)
+      .post("/auth/login")
+      .send({ email: "bodega@test.cl", password: PASSWORD })
+      .expect(200);
+    const cookie = cookieDeSesion(login).split(";")[0];
+
+    await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+    await request(app).post("/auth/logout").set("Cookie", cookie).expect(204);
+    await request(app).get("/auth/me").set("Cookie", cookie).expect(401);
   });
 });
 
@@ -110,7 +157,7 @@ describe("Permisos por rol", () => {
     }
     await agenteBodega
       .post("/usuarios")
-      .send({ email: "x@test.cl", role: "ADMIN", password: "12345678" })
+      .send({ email: "x@test.cl", role: "ADMIN", password: "una-clave-larga-123" })
       .expect(403);
 
     const agenteAdmin = await iniciarSesion("admin@test.cl");
@@ -131,20 +178,16 @@ describe("Permisos por rol", () => {
 });
 
 describe("Gestión de usuarios", () => {
-  it("valida rol, email y largo de contraseña", async () => {
+  it("valida rol, email y la política de contraseñas", async () => {
     const agenteAdmin = await iniciarSesion("admin@test.cl");
-    await agenteAdmin
-      .post("/usuarios")
-      .send({ email: "nuevo@test.cl", role: "SUPERADMIN", password: "12345678" })
-      .expect(400);
-    await agenteAdmin
-      .post("/usuarios")
-      .send({ email: "no-es-email", role: "DRIVER", password: "12345678" })
-      .expect(400);
-    await agenteAdmin
-      .post("/usuarios")
-      .send({ email: "nuevo@test.cl", role: "DRIVER", password: "corta" })
-      .expect(400);
+    const crear = (body) => agenteAdmin.post("/usuarios").send(body);
+
+    await crear({ email: "nuevo@test.cl", role: "SUPERADMIN", password: "una-clave-larga-123" }).expect(400);
+    await crear({ email: "no-es-email", role: "DRIVER", password: "una-clave-larga-123" }).expect(400);
+    await crear({ email: "nuevo@test.cl", role: "DRIVER", password: "corta-1234" }).expect(400);
+    await crear({ email: "nuevo@test.cl", role: "DRIVER", password: "nuevo-2026-inventario" }).expect(400);
+    await crear({ email: "nuevo@test.cl", role: "DRIVER", password: "ñ".repeat(40) }).expect(400);
+    await crear({ email: "nuevo@test.cl", role: "DRIVER", password: "una-clave-larga-123" }).expect(201);
   });
 
   it("desactivar a un usuario corta su sesión abierta y su login", async () => {
@@ -168,21 +211,34 @@ describe("Gestión de usuarios", () => {
 
     await agenteAdmin
       .put(`/usuarios/${chofer.id}`)
-      .send({ password: "nueva-clave-chofer" })
+      .send({ password: "otra-clave-segura-123" })
       .expect(200);
 
     await agenteChofer.get("/productos").expect(401);
-    await iniciarSesion("chofer@test.cl", "nueva-clave-chofer");
+    await iniciarSesion("chofer@test.cl", "otra-clave-segura-123");
   });
 
-  it("cambiar la propia contraseña mantiene la sesión", async () => {
+  it("la propia contraseña solo se cambia dando la actual", async () => {
     const admin2 = await crearUsuario("admin2@test.cl", "ADMIN");
     const agente = await iniciarSesion("admin2@test.cl");
+    const otraSesion = await iniciarSesion("admin2@test.cl");
+
+    // Por /usuarios no: una sesión tomada no debe bastar para quedarse con la cuenta
+    await agente.put(`/usuarios/${admin2.id}`).send({ password: "intento-de-toma-123" }).expect(409);
+    await agente.put(`/usuarios/${admin2.id}`).send({ email: "otro@test.cl" }).expect(409);
+
     await agente
-      .put(`/usuarios/${admin2.id}`)
-      .send({ password: "otra-clave-admin2" })
+      .post("/auth/cambiar-password")
+      .send({ actual: "incorrecta", nueva: "nueva-clave-segura-1" })
+      .expect(400);
+    await agente
+      .post("/auth/cambiar-password")
+      .send({ actual: PASSWORD, nueva: "nueva-clave-segura-1" })
       .expect(200);
+
     await agente.get("/auth/me").expect(200);
+    await otraSesion.get("/auth/me").expect(401);
+    await iniciarSesion("admin2@test.cl", "nueva-clave-segura-1");
   });
 
   it("un admin no puede eliminarse, desactivarse ni quitarse el rol a sí mismo", async () => {
@@ -203,5 +259,13 @@ describe("Errores", () => {
       .send("{malformado")
       .expect(400);
     assert.equal(res.body.error, "El cuerpo de la petición no es JSON válido.");
+  });
+
+  it("un cuerpo demasiado grande responde 413, no 500", async () => {
+    const agenteAdmin = await iniciarSesion("admin@test.cl");
+    await agenteAdmin
+      .post("/proveedores")
+      .send({ nombre: "x".repeat(200 * 1024) })
+      .expect(413);
   });
 });

@@ -9,7 +9,16 @@
 
 const { DatabaseSync } = require('node:sqlite');
 const { PrismaClient } = require('@prisma/client');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const path = require('path');
+
+// Los datos de prueba (incluidos los hashes de sus usuarios) están en el historial
+// del repositorio público: nunca deben llegar a producción.
+if (process.env.NODE_ENV === 'production') {
+    console.error('❌ db:import-sqlite carga datos de prueba y no se ejecuta con NODE_ENV=production.');
+    process.exit(1);
+}
 
 const prisma = new PrismaClient();
 
@@ -281,14 +290,16 @@ async function migrateUsers(db) {
 
     const rows = await querySQLite(db, 'SELECT * FROM User ORDER BY id');
 
+    // Las contraseñas de estas cuentas son públicas (historial del repo): se importan
+    // desactivadas y con una clave aleatoria. El admin se habilita con `npm run db:seed`.
     for (const row of rows) {
         await prisma.user.create({
             data: {
                 id: row.id,
                 email: row.email,
-                passwordHash: row.passwordHash,
+                passwordHash: await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10),
                 role: row.role,
-                isActive: row.isActive === 1,
+                isActive: false,
                 createdAt: new Date(row.createdAt),
                 updatedAt: new Date(row.updatedAt),
                 workerId: row.workerId

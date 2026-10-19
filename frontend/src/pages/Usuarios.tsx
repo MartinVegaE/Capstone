@@ -42,6 +42,9 @@ type UsuarioFormState = {
    Constantes
    ========================= */
 
+// Igual que la política del backend (backend/passwords.js)
+const MIN_PASSWORD = 12;
+
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
   { value: "ADMIN", label: "ADMIN · Administrador" },
   {
@@ -173,9 +176,9 @@ export default function UsuariosPage() {
         alert("La contraseña es obligatoria para crear un usuario.");
         return;
       }
-      if (form.password.length < 8) {
+      if (form.password.length < MIN_PASSWORD) {
         alert(
-          "La contraseña debe tener al menos 8 caracteres."
+          `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`
         );
         return;
       }
@@ -186,9 +189,9 @@ export default function UsuariosPage() {
     } else {
       // EDITAR: password opcional, pero si se escribe, se valida
       if (form.password.trim() || form.confirmPassword.trim()) {
-        if (form.password.length < 8) {
+        if (form.password.length < MIN_PASSWORD) {
           alert(
-            "La nueva contraseña debe tener al menos 8 caracteres."
+            `La nueva contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`
           );
           return;
         }
@@ -207,9 +210,10 @@ export default function UsuariosPage() {
         isActive: form.isActive,
       };
 
-      // Solo enviamos password si se quiere establecer/resetear
+      // Solo enviamos password si se quiere establecer/resetear (sin recortar:
+      // el login compara la contraseña tal cual se escribe)
       if (form.password.trim()) {
-        payload.password = form.password.trim();
+        payload.password = form.password;
       }
 
       if (editingUser) {
@@ -614,7 +618,7 @@ export default function UsuariosPage() {
                             placeholder={
                               editingUser
                                 ? "Déjalo vacío para no cambiarla"
-                                : "Mínimo 8 caracteres"
+                                : `Mínimo ${MIN_PASSWORD} caracteres`
                             }
                           />
                         </div>

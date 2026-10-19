@@ -5,11 +5,15 @@ import {
   type ReactNode,
 } from "react";
 import { useAuth } from "../../app/auth";
+import { http, isHttpError } from "../../lib/http";
 
 // Cierre de sesión por inactividad: 15 minutos, con aviso 1 minuto antes
 const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
 const WARNING_DURATION_MS = 60 * 1000;
 const WARNING_DURATION_SECONDS = WARNING_DURATION_MS / 1000;
+// Mientras haya actividad, avisamos al servidor cada 5 min para que no venza la
+// sesión (que expira en el servidor tras SESSION_IDLE_MINUTES sin peticiones).
+const KEEPALIVE_MS = 5 * 60 * 1000;
 
 interface SessionTimeoutManagerProps {
   children: ReactNode;
@@ -24,6 +28,7 @@ export function SessionTimeoutManager({
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   const lastActivityRef = useRef(Date.now());
+  const lastKeepAliveRef = useRef(Date.now());
   const warningTimeoutRef = useRef<number | null>(null);
   const logoutTimeoutRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
@@ -99,6 +104,13 @@ export function SessionTimeoutManager({
     const handleActivity = () => {
       if (!isAuthenticated) return;
       lastActivityRef.current = Date.now();
+
+      if (Date.now() - lastKeepAliveRef.current > KEEPALIVE_MS) {
+        lastKeepAliveRef.current = Date.now();
+        http.get("/auth/me").catch((err) => {
+          if (isHttpError(err) && err.response?.status === 401) logout();
+        });
+      }
       setShowWarning(false);
       setSecondsLeft(0);
       clearTimers();

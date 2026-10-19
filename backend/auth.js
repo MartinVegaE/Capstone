@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
 const prisma = require("./db");
 const config = require("./config");
+const { problemaConPassword } = require("./passwords");
 
 const COOKIE_SESION = "fs_session";
 
@@ -13,11 +14,18 @@ const ROLES = ["ADMIN", "WAREHOUSE", "DRIVER", "SUPERVISOR"];
 // Roles que pueden modificar datos (POST/PUT/PATCH/DELETE). El resto solo lee.
 const ROLES_ESCRITURA = ["ADMIN", "WAREHOUSE"];
 
-// Se compara contra este hash cuando el email no existe, para que el tiempo de
-// respuesta no revele qué correos están registrados.
+const INACTIVIDAD_SEG = config.sesionInactividadMin * 60;
+const MAXIMA_SEG = config.sesionMaximaHoras * 3600;
+
+// Se compara contra este hash cuando el email no existe o el hash guardado no es
+// bcrypt, para que el tiempo de respuesta no revele qué cuentas existen.
 const HASH_FICTICIO = bcrypt.hashSync("usuario-inexistente", 10);
+const FORMATO_BCRYPT = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
+const ahora = () => Math.floor(Date.now() / 1000);
 
 function opcionesCookie() {
+  // Sin maxAge: cookie de sesión, se borra al cerrar el navegador
   return {
     httpOnly: true,
     secure: config.cookieSecure,
@@ -27,31 +35,30 @@ function opcionesCookie() {
 }
 
 async function contrasenaValida(password, hash) {
-  try {
-    return await bcrypt.compare(password, hash);
-  } catch {
-    // Hash con formato inválido (p. ej. contraseñas antiguas en texto plano)
+  if (typeof password !== "string" || typeof hash !== "string" || !FORMATO_BCRYPT.test(hash)) {
+    await bcrypt.compare(String(password), HASH_FICTICIO);
     return false;
   }
+  return bcrypt.compare(password, hash);
 }
 
 function usuarioPublico(user) {
   return { id: user.id, email: user.email, role: user.role };
 }
 
-// Firma el JWT y lo deja en la cookie de sesión
-function iniciarSesion(res, user) {
+/**
+ * Firma el JWT y lo deja en la cookie de sesión. La sesión vence tras
+ * SESSION_IDLE_MINUTES sin uso y, en cualquier caso, SESSION_MAX_HOURS después
+ * del login (`at`), que se conserva al renovar.
+ */
+function iniciarSesion(res, user, inicioSesion = ahora()) {
+  const exp = Math.min(ahora() + INACTIVIDAD_SEG, inicioSesion + MAXIMA_SEG);
   const token = jwt.sign(
-    { sub: String(user.id), tv: user.tokenVersion },
+    { sub: String(user.id), tv: user.tokenVersion, at: inicioSesion, exp },
     config.jwtSecret,
-    { algorithm: "HS256", expiresIn: config.jwtExpiresIn }
+    { algorithm: "HS256" }
   );
-  const { exp } = jwt.decode(token);
-
-  res.cookie(COOKIE_SESION, token, {
-    ...opcionesCookie(),
-    maxAge: exp * 1000 - Date.now(),
-  });
+  res.cookie(COOKIE_SESION, token, opcionesCookie());
 }
 
 function sesionInvalida(res, mensaje) {
@@ -62,6 +69,7 @@ function sesionInvalida(res, mensaje) {
 /**
  * Exige una sesión válida. Carga el usuario desde la BD en cada petición, así un
  * usuario desactivado o con la contraseña/rol cambiados pierde el acceso de inmediato.
+ * Renueva la cookie cuando pasó más de la mitad de la ventana de inactividad.
  */
 async function requerirSesion(req, res, next) {
   try {
@@ -76,12 +84,20 @@ async function requerirSesion(req, res, next) {
     } catch {
       return sesionInvalida(res, "Tu sesión expiró. Inicia sesión nuevamente.");
     }
+    if (typeof payload.at !== "number" || typeof payload.tv !== "number") {
+      return sesionInvalida(res, "Tu sesión expiró. Inicia sesión nuevamente.");
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: Number(payload.sub) },
     });
     if (!user || !user.isActive || user.tokenVersion !== payload.tv) {
       return sesionInvalida(res, "Tu sesión ya no es válida. Inicia sesión nuevamente.");
+    }
+
+    const restante = payload.exp - ahora();
+    if (restante < INACTIVIDAD_SEG / 2 && ahora() < payload.at + MAXIMA_SEG) {
+      iniciarSesion(res, user, payload.at);
     }
 
     req.user = user;
@@ -108,21 +124,46 @@ function soloLecturaSalvoEscritores(req, res, next) {
   return requerirRol(...ROLES_ESCRITURA)(req, res, next);
 }
 
-const limitadorLogin = rateLimit({
+const MENSAJE_LIMITE = {
+  error:
+    "Demasiados intentos fallidos. Espera 15 minutos e intenta nuevamente.",
+};
+
+// Por IP (requiere TRUST_PROXY correcto detrás de nginx)
+const limitadorLoginIp = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  message: {
-    error:
-      "Demasiados intentos fallidos de inicio de sesión. Espera 15 minutos e intenta nuevamente.",
-  },
+  message: MENSAJE_LIMITE,
+});
+
+// Por cuenta: frena ataques a un mismo usuario desde muchas IPs
+const limitadorLoginCuenta = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    `cuenta:${String(req.body?.email ?? "").trim().toLowerCase()}`,
+  message: MENSAJE_LIMITE,
+});
+
+const limitadorCambioPassword = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: (req) => `usuario:${req.user.id}`,
+  message: MENSAJE_LIMITE,
 });
 
 const routerAuth = express.Router();
 
-routerAuth.post("/login", limitadorLogin, async (req, res, next) => {
+routerAuth.post("/login", limitadorLoginIp, limitadorLoginCuenta, async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
     if (
@@ -139,7 +180,7 @@ routerAuth.post("/login", limitadorLogin, async (req, res, next) => {
     const user = await prisma.user.findUnique({
       where: { email: email.trim().toLowerCase() },
     });
-    const ok = await contrasenaValida(password, user?.passwordHash ?? HASH_FICTICIO);
+    const ok = await contrasenaValida(password, user?.passwordHash);
 
     if (!user || !ok || !user.isActive) {
       return res.status(401).json({ error: "Credenciales inválidas." });
@@ -152,19 +193,74 @@ routerAuth.post("/login", limitadorLogin, async (req, res, next) => {
   }
 });
 
-routerAuth.post("/logout", (_req, res) => {
-  res.clearCookie(COOKIE_SESION, opcionesCookie());
-  res.status(204).end();
+// Cierra TODAS las sesiones del usuario (incrementa tokenVersion), así una copia
+// del token tampoco sirve después del logout.
+routerAuth.post("/logout", async (req, res, next) => {
+  try {
+    let payload = null;
+    try {
+      payload = jwt.verify(req.cookies?.[COOKIE_SESION] ?? "", config.jwtSecret, {
+        algorithms: ["HS256"],
+      });
+    } catch {
+      // Sin token o token inválido/vencido: no hay nada que revocar
+    }
+    if (payload && typeof payload.tv === "number") {
+      await prisma.user.updateMany({
+        where: { id: Number(payload.sub), tokenVersion: payload.tv },
+        data: { tokenVersion: { increment: 1 } },
+      });
+    }
+    res.clearCookie(COOKIE_SESION, opcionesCookie());
+    res.status(204).end();
+  } catch (e) {
+    next(e);
+  }
 });
 
 routerAuth.get("/me", requerirSesion, (req, res) => {
   res.json({ user: usuarioPublico(req.user) });
 });
 
+// Cambio de la propia contraseña: exige la actual. Cierra las demás sesiones.
+routerAuth.post(
+  "/cambiar-password",
+  requerirSesion,
+  limitadorCambioPassword,
+  async (req, res, next) => {
+    try {
+      const { actual, nueva } = req.body || {};
+      if (!(await contrasenaValida(actual, req.user.passwordHash))) {
+        return res.status(400).json({ error: "La contraseña actual no es correcta." });
+      }
+      const problema = problemaConPassword(nueva, req.user.email);
+      if (problema) {
+        return res.status(400).json({ error: problema });
+      }
+      if (nueva === actual) {
+        return res
+          .status(400)
+          .json({ error: "La nueva contraseña debe ser distinta de la actual." });
+      }
+
+      const user = await prisma.user.update({
+        where: { id: req.user.id },
+        data: {
+          passwordHash: await bcrypt.hash(nueva, 10),
+          tokenVersion: { increment: 1 },
+        },
+      });
+      iniciarSesion(res, user);
+      res.json({ user: usuarioPublico(user) });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
 module.exports = {
   ROLES,
   routerAuth,
-  iniciarSesion,
   requerirSesion,
   requerirRol,
   soloLecturaSalvoEscritores,

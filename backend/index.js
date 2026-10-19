@@ -6,10 +6,10 @@ const cookieParser = require("cookie-parser");
 const bcrypt = require("bcryptjs");
 const { RefTipo, ProyectoMovTipo } = require("@prisma/client");
 const prisma = require("./db");
+const { problemaConPassword } = require("./passwords");
 const {
   ROLES,
   routerAuth,
-  iniciarSesion,
   requerirSesion,
   requerirRol,
   soloLecturaSalvoEscritores,
@@ -2788,7 +2788,6 @@ const INCLUDE_WORKER = {
   worker: { select: { id: true, fullName: true, rut: true } },
 };
 const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD = 8;
 
 function usuarioRespuesta(u) {
   return {
@@ -2854,10 +2853,9 @@ app.post("/usuarios", async (req, res) => {
     if (typeof isActive !== "boolean") {
       return res.status(400).json({ error: "isActive debe ser booleano." });
     }
-    if (typeof password !== "string" || password.length < MIN_PASSWORD) {
-      return res.status(400).json({
-        error: `La contraseña es obligatoria y debe tener al menos ${MIN_PASSWORD} caracteres.`,
-      });
+    const problema = problemaConPassword(password, emailNorm);
+    if (problema) {
+      return res.status(400).json({ error: problema });
     }
 
     const user = await prisma.user.create({
@@ -2908,14 +2906,8 @@ app.put("/usuarios/:id", async (req, res) => {
       }
       data.isActive = isActive;
     }
-    if (password !== undefined && password !== null && password !== "") {
-      if (typeof password !== "string" || password.length < MIN_PASSWORD) {
-        return res.status(400).json({
-          error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`,
-        });
-      }
-      data.passwordHash = await bcrypt.hash(password, 10);
-    }
+    const cambiaPassword =
+      password !== undefined && password !== null && password !== "";
 
     const user = await prisma.$transaction(
       async (tx) => {
@@ -2925,12 +2917,28 @@ app.put("/usuarios/:id", async (req, res) => {
         const cambiaRol = data.role !== undefined && data.role !== actual.role;
         const cambiaEstado =
           data.isActive !== undefined && data.isActive !== actual.isActive;
+        const cambiaEmail = data.email !== undefined && data.email !== actual.email;
 
-        if (actual.id === req.user.id && (cambiaRol || data.isActive === false)) {
-          throw new ErrorNegocio(
-            409,
-            "No puedes cambiar tu propio rol ni desactivar tu propia cuenta."
-          );
+        if (actual.id === req.user.id) {
+          if (cambiaRol || data.isActive === false) {
+            throw new ErrorNegocio(
+              409,
+              "No puedes cambiar tu propio rol ni desactivar tu propia cuenta."
+            );
+          }
+          // Tomar una sesión abierta no debe bastar para quedarse con la cuenta
+          if (cambiaPassword || cambiaEmail) {
+            throw new ErrorNegocio(
+              409,
+              "Para cambiar tu propia contraseña usa \"Cambiar contraseña\" (pide la actual). Tu email debe cambiarlo otro administrador."
+            );
+          }
+        }
+
+        if (cambiaPassword) {
+          const problema = problemaConPassword(password, data.email ?? actual.email);
+          if (problema) throw new ErrorNegocio(400, problema);
+          data.passwordHash = await bcrypt.hash(password, 10);
         }
         if (
           actual.role === "ADMIN" &&
@@ -2953,11 +2961,6 @@ app.put("/usuarios/:id", async (req, res) => {
       },
       { isolationLevel: "Serializable" }
     );
-
-    // Si el usuario cambió su propia contraseña, renovamos su sesión
-    if (user.id === req.user.id && user.tokenVersion !== req.user.tokenVersion) {
-      iniciarSesion(res, user);
-    }
 
     res.json(usuarioRespuesta(user));
   } catch (e) {
@@ -3003,6 +3006,15 @@ app.use((err, req, res, _next) => {
     return res
       .status(400)
       .json({ error: "El cuerpo de la petición no es JSON válido." });
+  }
+  // Errores 4xx propios de Express/body-parser (p. ej. 413 cuerpo demasiado grande)
+  if (err.expose && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({
+      error:
+        err.type === "entity.too.large"
+          ? "La petición es demasiado grande."
+          : "Petición inválida.",
+    });
   }
   console.error(`[${req.method} ${req.originalUrl}] Error no controlado:`, err);
   res.status(500).json({ error: "Error interno del servidor." });

@@ -38,7 +38,14 @@ Inicia sesión con el `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` que definiste e
 
 ## Seguridad
 
-- **Sesión:** JWT en una cookie `httpOnly` y `SameSite=Strict`, que JavaScript no puede leer. El frontend consulta `/auth/me` para saber quién está conectado.
+- **Sesión:**
+  - JWT en una cookie de sesión `httpOnly` y `SameSite=Strict`, que JavaScript no puede leer. El frontend consulta `/auth/me` para saber quién está conectado.
+  - Vence tras `SESSION_IDLE_MINUTES` sin uso y como máximo `SESSION_MAX_HOURS` después del login.
+  - Cerrar sesión revoca todas las sesiones del usuario.
+- **Contraseñas:**
+  - Mínimo 12 caracteres.
+  - Cada usuario cambia la suya con "Cambiar contraseña", que pide la actual.
+  - Un administrador puede restablecer la de otros desde Usuarios.
 - **Mismo origen:** el frontend llama a la API en `/api`. En desarrollo lo redirige el proxy de Vite y en producción el servidor web (nginx). No se necesita CORS.
 - **Permisos:**
 
@@ -49,8 +56,9 @@ Inicia sesión con el `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` que definiste e
   | Gestionar usuarios | `ADMIN` |
 
 - **Revocación:** desactivar un usuario o cambiarle la contraseña o el rol cierra sus sesiones abiertas de inmediato.
-- **Límite de intentos:** 10 intentos fallidos de login por IP cada 15 minutos.
-- **Producción:** usa `NODE_ENV=production`, para que la cookie solo viaje por HTTPS, y `TRUST_PROXY=1` detrás de nginx.
+- **Límite de intentos:** 10 intentos fallidos de login cada 15 minutos, por IP y por cuenta.
+- **Producción:** usa `NODE_ENV=production`, para que la cookie solo viaje por HTTPS, y `TRUST_PROXY=1` detrás de nginx (obligatorio). No publiques el puerto 4000: solo nginx debe llegar a la API.
+- **Datos de prueba:** `db:import-sqlite` no corre en producción. Importa los usuarios antiguos desactivados, porque sus contraseñas están en el historial público del repositorio. Después ejecuta `npm run db:seed`, que deja al administrador con la contraseña de `SEED_ADMIN_PASSWORD`.
 
 ## Tests
 
@@ -65,6 +73,7 @@ En lugar de `npm run db:seed`, puedes cargar los datos de prueba de la versión 
 
 ```bash
 npm run db:import-sqlite
+npm run db:seed        # habilita al administrador con SEED_ADMIN_PASSWORD
 ```
 
 Para empezar de cero: `docker compose down -v` y vuelve a migrar.

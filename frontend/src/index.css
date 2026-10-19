@@ -13,14 +13,7 @@ section { width: 100% !important; max-width: none !important; }
   margin-right: 0 !important;
 }
 
-/* Fondo y color base */
-body { background: #f8fafc; color: #0f172a; }
-
-/* Botones globales del template que ponen fondo negro: los neutralizamos */
-button {
-  background-color: initial;
-  color: inherit;
-  border: initial;
+/* Fondo y color base (en la capa base, para que las utilidades de Tailwind puedan sobrescribirlos) */
+@layer base {
+  body { background: #f8fafc; color: #0f172a; }
 }
-
-/* Nuestro <Button/> ya trae sus clases Tailwind, así que no necesita estilos globales */

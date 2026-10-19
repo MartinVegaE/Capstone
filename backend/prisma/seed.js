@@ -4,6 +4,7 @@
 require("dotenv").config();
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
+const { problemaConPassword } = require("../passwords");
 
 const prisma = new PrismaClient();
 
@@ -67,6 +68,8 @@ async function seedCatalogo() {
   }
 }
 
+// Deja la cuenta de SEED_ADMIN_EMAIL como ADMIN activo con la clave de SEED_ADMIN_PASSWORD,
+// aunque ya exista (p. ej. importada con una clave antigua).
 async function seedAdmin() {
   const email = (process.env.SEED_ADMIN_EMAIL || "").trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD || "";
@@ -77,24 +80,36 @@ async function seedAdmin() {
     );
     return;
   }
-  if (password.length < 12) {
-    throw new Error("SEED_ADMIN_PASSWORD debe tener al menos 12 caracteres.");
+  const problema = problemaConPassword(password, email);
+  if (problema) {
+    throw new Error(`SEED_ADMIN_PASSWORD no es válida: ${problema}`);
   }
 
   const existente = await prisma.user.findUnique({ where: { email } });
-  if (existente) {
-    console.log(`  - Administrador ${email} ya existe (no se modifica).`);
+  if (!existente) {
+    await prisma.user.create({
+      data: { email, passwordHash: await bcrypt.hash(password, 10), role: "ADMIN" },
+    });
+    console.log(`  - Administrador creado: ${email}`);
     return;
   }
 
-  await prisma.user.create({
+  const claveVigente = await bcrypt.compare(password, existente.passwordHash).catch(() => false);
+  if (claveVigente && existente.role === "ADMIN" && existente.isActive) {
+    console.log(`  - Administrador ${email} ya está al día.`);
+    return;
+  }
+
+  await prisma.user.update({
+    where: { id: existente.id },
     data: {
-      email,
-      passwordHash: await bcrypt.hash(password, 10),
       role: "ADMIN",
+      isActive: true,
+      ...(claveVigente ? {} : { passwordHash: await bcrypt.hash(password, 10) }),
+      tokenVersion: { increment: 1 },
     },
   });
-  console.log(`  - Administrador creado: ${email}`);
+  console.log(`  - Administrador ${email} actualizado (rol, estado y contraseña).`);
 }
 
 async function main() {
