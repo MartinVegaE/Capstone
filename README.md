@@ -60,6 +60,15 @@ Inicia sesión con el `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` que definiste e
 - **Producción:** usa `NODE_ENV=production`, para que la cookie solo viaje por HTTPS, y `TRUST_PROXY=1` detrás de nginx (obligatorio). No publiques el puerto 4000: solo nginx debe llegar a la API.
 - **Datos de prueba:** `db:import-sqlite` no corre en producción. Importa los usuarios antiguos desactivados, porque sus contraseñas están en el historial público del repositorio. Después ejecuta `npm run db:seed`, que deja al administrador con la contraseña de `SEED_ADMIN_PASSWORD`.
 
+## Integridad del inventario
+
+- **Stock y movimientos:** todo cambio de stock queda en `StockMovimiento` con el usuario que lo hizo, incluidas las ediciones manuales, que se registran como ajuste con su motivo. Así, el stock de cada producto siempre es igual a sus entradas menos sus salidas.
+- **PPP:** se recalcula solo con los ingresos de compra; salidas, retornos y devoluciones lo mantienen.
+- **Concurrencia:** cada operación bloquea las filas de sus productos (en orden de id), así dos salidas simultáneas no pueden vender el mismo stock.
+- **Reglas en la base de datos:** restricciones `CHECK` que impiden stock negativo, cantidades no positivas y costos negativos, aunque falle la aplicación.
+- **Retornos:** solo se puede retornar lo que salió a ese proyecto y aún no ha vuelto.
+- **Proveedores:** los ingresos exigen un proveedor existente y activo; ya no se crean sobre la marcha.
+
 ## Tests
 
 ```bash
@@ -89,6 +98,7 @@ Para empezar de cero: `docker compose down -v` y vuelve a migrar.
 | `npm run db:migrate:dev` | Crea una migración nueva a partir de `schema.prisma` |
 | `npm run db:seed` | Catálogo base y administrador inicial (idempotente) |
 | `npm run db:import-sqlite` | Importa los datos de prueba desde SQLite |
+| `npm run db:conciliar-stock` | Registra ajustes para que el kardex cuadre con el stock (`-- --dry-run` para solo ver) |
 | `npm run db:studio` | Explorador visual de la base de datos |
 
 ## Estructura

@@ -4,7 +4,7 @@ const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 const bcrypt = require("bcryptjs");
-const { RefTipo, ProyectoMovTipo } = require("@prisma/client");
+const { RefTipo, ProyectoMovTipo, TipoDocumento } = require("@prisma/client");
 const prisma = require("./db");
 const { problemaConPassword } = require("./passwords");
 const {
@@ -19,10 +19,13 @@ const app = express();
 
 // Services de negocio (PPP, stock, etc.)
 const {
+  bloquearProductos,
   registrarSalida,
   registrarEntradaRetorno,
+  registrarAjuste,
 } = require("./services/stockService");
 const { crearIngreso } = require("./services/ingresoService");
+const { ErrorNegocio, responderError } = require("./errores");
 
 /* =========================
    Helpers
@@ -222,39 +225,49 @@ app.post("/productos", async (req, res) => {
         ? Number(stockMinimo)
         : 0;
 
-    if (Number.isNaN(stockNum) || stockNum < 0) {
+    if (!Number.isInteger(stockNum) || stockNum < 0) {
       return res
         .status(400)
-        .json({ error: "stock debe ser un número mayor o igual a 0" });
+        .json({ error: "stock debe ser un número entero mayor o igual a 0" });
     }
-    if (Number.isNaN(stockMinNum) || stockMinNum < 0) {
+    if (!Number.isInteger(stockMinNum) || stockMinNum < 0) {
       return res.status(400).json({
-        error: "stockMinimo debe ser un número mayor o igual a 0",
+        error: "stockMinimo debe ser un número entero mayor o igual a 0",
       });
     }
 
-    const nuevo = await prisma.producto.create({
-      data: {
-        sku: String(sku).trim(),
-        nombre: String(nombre).trim(),
-        descripcion: descripcion ? String(descripcion).trim() : null,
-        categoriaId: categoriaIdNum,
-        subcategoriaId: subcategoriaIdNum,
-        proveedorId: proveedorIdNum,
-        stock: stockNum,
-        stockMinimo: stockMinNum,
-        ubicacion: ubicacion ? String(ubicacion).trim() : null,
-        codigoBarras: codigoBarras ? String(codigoBarras).trim() : null,
-        imagenUrl: imagenUrl ? String(imagenUrl).trim() : null,
-      },
+    // El stock inicial queda registrado como ajuste, para que el kardex cuadre
+    const nuevo = await prisma.$transaction(async (tx) => {
+      const creado = await tx.producto.create({
+        data: {
+          sku: String(sku).trim(),
+          nombre: String(nombre).trim(),
+          descripcion: descripcion ? String(descripcion).trim() : null,
+          categoriaId: categoriaIdNum,
+          subcategoriaId: subcategoriaIdNum,
+          proveedorId: proveedorIdNum,
+          stock: 0,
+          stockMinimo: stockMinNum,
+          ubicacion: ubicacion ? String(ubicacion).trim() : null,
+          codigoBarras: codigoBarras ? String(codigoBarras).trim() : null,
+          imagenUrl: imagenUrl ? String(imagenUrl).trim() : null,
+        },
+      });
+      return registrarAjuste(tx, {
+        productoId: creado.id,
+        stockNuevo: stockNum,
+        motivo: "Stock inicial al crear el producto",
+        usuarioId: req.user.id,
+      });
     });
 
     return res.json({ ok: true, data: nuevo });
   } catch (e) {
-    console.error("[POST /productos] Error:", e);
-    return res
-      .status(500)
-      .json({ error: "Error interno al crear el producto" });
+    if (e?.code === "P2002") {
+      const campo = e.meta?.target?.[0] || "campo único";
+      return res.status(409).json({ error: `Ya existe un producto con ese ${campo}.` });
+    }
+    return responderError(res, e, "POST /productos", "Error interno al crear el producto.");
   }
 });
 
@@ -330,19 +343,20 @@ app.put("/productos/:id", async (req, res) => {
       img == null || String(img).trim() === "" ? null : String(img).trim();
   }
 
+  // El stock no se pisa: un cambio se registra como ajuste (con movimiento)
+  let stockNuevo;
   if (b.stock != null) {
-    const s = Number(b.stock);
-    if (!Number.isFinite(s) || s < 0) {
+    stockNuevo = Number(b.stock);
+    if (!Number.isInteger(stockNuevo) || stockNuevo < 0) {
       return res
         .status(400)
-        .json({ error: "stock debe ser un número mayor o igual a 0" });
+        .json({ error: "stock debe ser un número entero mayor o igual a 0" });
     }
-    data.stock = s;
   }
 
   if (b.stockMinimo != null) {
     const sm = Number(b.stockMinimo);
-    if (!Number.isFinite(sm) || sm < 0) {
+    if (!Number.isInteger(sm) || sm < 0) {
       return res
         .status(400)
         .json({ error: "stockMinimo debe ser un número mayor o igual a 0" });
@@ -386,9 +400,16 @@ app.put("/productos/:id", async (req, res) => {
   }
 
   try {
-    const updated = await prisma.producto.update({
-      where: { id },
-      data,
+    const updated = await prisma.$transaction(async (tx) => {
+      if (stockNuevo !== undefined) {
+        await registrarAjuste(tx, {
+          productoId: id,
+          stockNuevo,
+          motivo: "Ajuste manual al editar el producto",
+          usuarioId: req.user.id,
+        });
+      }
+      return tx.producto.update({ where: { id }, data });
     });
     res.json(updated);
   } catch (e) {
@@ -398,8 +419,7 @@ app.put("/productos/:id", async (req, res) => {
         .status(409)
         .json({ error: `Ya existe un producto con ese ${campo}` });
     }
-    console.error("[PUT /productos/:id] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "PUT /productos/:id", "Error al actualizar el producto.");
   }
 });
 
@@ -436,9 +456,10 @@ app.delete("/productos/:id", async (req, res) => {
       // Regla de negocio: no se permite borrar
       return res.status(409).json({
         ok: false,
+        error:
+          "No se puede eliminar el producto porque tiene movimientos de stock registrados (se perdería su historial).",
         message:
-          "No se puede eliminar el producto porque tiene ingresos, movimientos o devoluciones asociadas. " +
-          "Márcalo como inactivo si ya no se usa.",
+          "No se puede eliminar el producto porque tiene movimientos de stock registrados (se perdería su historial).",
       });
     }
 
@@ -464,25 +485,29 @@ app.delete("/productos/:id", async (req, res) => {
 });
 
 
-// Actualizar SOLO stock (no PPP)
+// Ajuste manual de stock (no cambia el PPP): queda registrado con su motivo
 app.patch("/productos/:id", async (req, res) => {
   const id = Number(req.params.id);
   const stock = Number(req.body?.stock);
-  console.log("PATCH stock ->", { id, stock, body: req.body });
+  const motivo = typeof req.body?.motivo === "string" ? req.body.motivo.trim() : "";
 
-  if (!Number.isFinite(id) || !Number.isFinite(stock) || stock < 0) {
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(stock) || stock < 0) {
     return res
       .status(400)
-      .json({ error: "id y stock deben ser numéricos, stock >= 0" });
+      .json({ error: "id y stock deben ser enteros, stock >= 0" });
   }
   try {
-    const actualizado = await prisma.producto.update({
-      where: { id },
-      data: { stock },
-    });
+    const actualizado = await prisma.$transaction((tx) =>
+      registrarAjuste(tx, {
+        productoId: id,
+        stockNuevo: stock,
+        motivo: motivo || "Ajuste manual",
+        usuarioId: req.user.id,
+      })
+    );
     res.json(actualizado);
   } catch (e) {
-    res.status(400).json({ error: String(e.message || e) });
+    responderError(res, e, "PATCH /productos/:id", "Error al ajustar el stock.");
   }
 });
 
@@ -519,56 +544,91 @@ app.get("/productos/by-codigo/:code", async (req, res) => {
    ========================= */
 
 
-// Helper genérico para obtener un proyecto a partir de varios formatos de entrada
-async function resolveProyecto(arg1, arg2) {
-  // Soportar tanto resolveProyecto(body) como resolveProyecto(tx, body)
-  const from = arg2 !== undefined ? arg2 : arg1;
-
-  let proyectoIdRaw;
-
-  if (from && typeof from === "object" && !Array.isArray(from)) {
-    if (from.proyectoId != null) {
-      proyectoIdRaw = from.proyectoId;
-    } else if (from.id != null) {
-      proyectoIdRaw = from.id;
-    } else if (from.proyecto && typeof from.proyecto === "object") {
-      proyectoIdRaw = from.proyecto.id;
-    } else {
-      proyectoIdRaw = undefined;
-    }
-  } else {
-    proyectoIdRaw = from;
-  }
-
+async function resolveProyecto(tx, proyectoIdRaw, { exigirActivo = false } = {}) {
   const proyectoId = Number(proyectoIdRaw);
-
-  if (!Number.isFinite(proyectoId) || proyectoId <= 0) {
-    throw new Error("Proyecto inválido (ID incorrecto).");
+  if (!Number.isInteger(proyectoId) || proyectoId <= 0) {
+    throw new ErrorNegocio(400, "Debes seleccionar un proyecto.");
   }
-
-  const proyecto = await prisma.proyecto.findUnique({
-    where: { id: proyectoId },
-  });
-
+  const proyecto = await tx.proyecto.findUnique({ where: { id: proyectoId } });
   if (!proyecto) {
-    throw new Error("El proyecto seleccionado no existe.");
+    throw new ErrorNegocio(404, "El proyecto seleccionado no existe.");
   }
-
+  if (exigirActivo && !proyecto.activo) {
+    throw new ErrorNegocio(409, `El proyecto "${proyecto.nombre}" está inactivo.`);
+  }
   return proyecto;
 }
 
+function textoOpcional(valor, max) {
+  if (valor === undefined || valor === null) return null;
+  const t = String(valor).trim();
+  return t === "" ? null : t.slice(0, max);
+}
 
-async function resolveBodegaInicial() {
-
-  const bodega = await prisma.bodega.findFirst();
-
-  if (!bodega) {
-    throw new Error(
-      "No hay bodegas configuradas. Crea la bodega inicial en el módulo de bodegas."
-    );
+/**
+ * Valida los ítems de una salida, retorno o devolución y agrupa los repetidos.
+ * Cada ítem identifica el producto por productoId o por sku.
+ * Devuelve [{ producto, cantidad }] con los productos ya bloqueados en la transacción.
+ */
+async function itemsConProductos(tx, items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new ErrorNegocio(400, "Debes incluir al menos un ítem.");
+  }
+  if (items.length > 200) {
+    throw new ErrorNegocio(400, "Se admiten como máximo 200 ítems.");
   }
 
-  return bodega;
+  const porClave = new Map();
+  for (const raw of items) {
+    const cantidad = Number(raw?.cantidad);
+    if (!Number.isInteger(cantidad) || cantidad <= 0) {
+      throw new ErrorNegocio(400, "Cada ítem debe tener una cantidad entera mayor a 0.");
+    }
+    let clave;
+    if (raw?.productoId != null && raw.productoId !== "") {
+      const id = Number(raw.productoId);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ErrorNegocio(400, "Ítem con producto inválido.");
+      }
+      clave = `id:${id}`;
+    } else {
+      const sku = textoOpcional(raw?.sku, 64);
+      if (!sku) throw new ErrorNegocio(400, "Cada ítem debe indicar el producto (SKU).");
+      clave = `sku:${sku}`;
+    }
+    porClave.set(clave, (porClave.get(clave) ?? 0) + cantidad);
+  }
+
+  const ids = [];
+  const skus = [];
+  for (const clave of porClave.keys()) {
+    if (clave.startsWith("id:")) ids.push(Number(clave.slice(3)));
+    else skus.push(clave.slice(4));
+  }
+  const productos = await tx.producto.findMany({
+    where: { OR: [{ id: { in: ids } }, { sku: { in: skus } }] },
+  });
+
+  const resultado = new Map(); // productoId -> { producto, cantidad }
+  for (const [clave, cantidad] of porClave) {
+    const producto = clave.startsWith("id:")
+      ? productos.find((p) => p.id === Number(clave.slice(3)))
+      : productos.find((p) => p.sku === clave.slice(4));
+    if (!producto) {
+      throw new ErrorNegocio(404, `El producto ${clave.slice(clave.indexOf(":") + 1)} no existe.`);
+    }
+    const previo = resultado.get(producto.id);
+    resultado.set(producto.id, { producto, cantidad: (previo?.cantidad ?? 0) + cantidad });
+  }
+
+  // Bloquea y relee: el stock/PPP vigente es el de después de obtener el bloqueo
+  const ids2 = [...resultado.keys()];
+  await bloquearProductos(tx, ids2);
+  const frescos = await tx.producto.findMany({ where: { id: { in: ids2 } } });
+  return frescos.map((producto) => ({
+    producto,
+    cantidad: resultado.get(producto.id).cantidad,
+  }));
 }
 
 
@@ -583,7 +643,7 @@ app.get("/movimientos", async (req, res) => {
     } = req.query;
 
     const pageNumber = Math.max(parseInt(page, 10) || 1, 1);
-    const sizeNumber = Math.max(parseInt(pageSize, 10) || 10, 1);
+    const sizeNumber = Math.min(Math.max(parseInt(pageSize, 10) || 10, 1), 200);
     const skip = (pageNumber - 1) * sizeNumber;
 
     const where = {};
@@ -621,6 +681,7 @@ app.get("/movimientos", async (req, res) => {
           producto: {
             select: { sku: true },
           },
+          usuario: { select: { email: true } },
         },
       }),
       prisma.stockMovimiento.count({ where }),
@@ -633,14 +694,14 @@ app.get("/movimientos", async (req, res) => {
       sku: m.producto?.sku ?? "",
       cantidad: m.cantidad,
       bodega: null,
-      motivo: refTipoToMotivo(m.refTipo),
+      motivo: m.motivo ?? refTipoToMotivo(m.refTipo),
       referencia: m.refId != null ? String(m.refId) : "",
+      usuario: m.usuario?.email ?? null,
     }));
 
     res.json({ data, total });
   } catch (e) {
-    console.error("[GET /movimientos] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /movimientos", "Error al listar movimientos.");
   }
 });
 
@@ -654,7 +715,7 @@ app.get("/ingresos", async (req, res) => {
     const { q = "", page = "1", pageSize = "10" } = req.query;
 
     const pageNumber = Math.max(parseInt(page, 10) || 1, 1);
-    const sizeNumber = Math.max(parseInt(pageSize, 10) || 10, 1);
+    const sizeNumber = Math.min(Math.max(parseInt(pageSize, 10) || 10, 1), 200);
     const skip = (pageNumber - 1) * sizeNumber;
 
     const where = {};
@@ -700,6 +761,7 @@ app.get("/ingresos", async (req, res) => {
         take: sizeNumber,
         include: {
           proveedor: true,
+          usuario: { select: { email: true } },
           items: {
             include: {
               producto: {
@@ -720,6 +782,7 @@ app.get("/ingresos", async (req, res) => {
       observacion: ing.observacion ?? "",
       fecha: ing.fecha.toISOString(),
       estado: "Confirmado",
+      usuario: ing.usuario?.email ?? null,
 
       items: ing.items.map((it) => ({
         sku: it.producto?.sku ?? "",
@@ -733,59 +796,53 @@ app.get("/ingresos", async (req, res) => {
 
     res.json({ data, total });
   } catch (e) {
-    console.error("[GET /ingresos] Error:", e);
-    res.status(500).json({
-      error: e && e.message ? e.message : String(e),
-    });
+    responderError(res, e, "GET /ingresos", "Error al listar ingresos.");
   }
 });
 
-
+// Solo se corrigen datos de la cabecera; cantidades y costos no (afectan stock y PPP)
 app.put("/ingresos/:id", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isFinite(id)) {
+  if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ error: "id inválido." });
   }
 
   const b = req.body || {};
-  console.log("[PUT /ingresos/:id] body:", b);
-
   const data = {};
 
-  if (b.documento !== undefined) {
-    data.documento = b.documento ? String(b.documento).trim() : null;
+  const numero = b.numeroDocumento ?? b.documento;
+  if (numero !== undefined) {
+    data.numeroDocumento = textoOpcional(numero, 100) ?? "SIN_NUMERO";
   }
   if (b.observacion !== undefined) {
-    data.observacion = b.observacion ? String(b.observacion).trim() : null;
+    data.observacion = textoOpcional(b.observacion, 1000);
   }
   if (b.fecha !== undefined) {
-    data.fecha = parseDate(b.fecha);
+    const fecha = parseDate(b.fecha);
+    if (!fecha || Number.isNaN(fecha.getTime())) {
+      return res.status(400).json({ error: "Fecha inválida." });
+    }
+    data.fecha = fecha;
   }
 
   try {
-    const updated = await prisma.ingreso.update({
-      where: { id },
-      data,
-    });
+    const updated = await prisma.ingreso.update({ where: { id }, data });
     res.json(updated);
   } catch (e) {
-    console.error("[PUT /ingresos/:id] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "PUT /ingresos/:id", "Error al actualizar el ingreso.");
   }
 });
 
 // CREAR ingreso usando servicio (PPP, stock, etc.)
 app.post("/ingresos", async (req, res) => {
-  console.log("[POST /ingresos] body:", JSON.stringify(req.body, null, 2));
   try {
-    const result = await crearIngreso(req.body);
+    const result = await crearIngreso(req.body, req.user.id);
     res.status(201).json({
       ok: true,
       ingresoId: result.ingreso.id,
     });
   } catch (e) {
-    console.error("[POST /ingresos] Error:", e?.message || e);
-    res.status(400).json({ ok: false, error: e?.message || String(e) });
+    responderError(res, e, "POST /ingresos", "Error al registrar el ingreso.");
   }
 });
 
@@ -798,300 +855,163 @@ async function resolveBodegaPrincipal(tx) {
     where: { esPrincipal: true },
   });
   if (!principal) {
-    throw new Error(
-      "No se encontró bodega principal. Crea una y marca esPrincipal = true."
-    );
+    throw new ErrorNegocio(409, "No hay una bodega principal configurada.");
   }
   return principal;
 }
 
 async function resolveProveedor(tx, body) {
-  if (body.proveedorId) {
-    const prov = await tx.proveedor.findUnique({
-      where: { id: Number(body.proveedorId) },
-    });
-    if (!prov) {
-      throw new Error(`Proveedor con id ${body.proveedorId} no encontrado.`);
-    }
-    return prov;
+  const id = Number(body.proveedorId ?? body.proveedor?.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ErrorNegocio(400, "Debes seleccionar un proveedor.");
   }
-
-  if (body.proveedor && typeof body.proveedor === "object") {
-    const { rut, nombre } = body.proveedor;
-
-    if (rut) {
-      const prov = await tx.proveedor.findFirst({
-        where: { rut: String(rut).trim() },
-      });
-      if (!prov) {
-        throw new Error(`Proveedor con RUT ${rut} no encontrado.`);
-      }
-      return prov;
-    }
-
-    if (nombre) {
-      const prov = await tx.proveedor.findFirst({
-        where: { nombre: String(nombre).trim() },
-      });
-      if (!prov) {
-        throw new Error(`Proveedor con nombre "${nombre}" no encontrado.`);
-      }
-      return prov;
-    }
+  const proveedor = await tx.proveedor.findUnique({ where: { id } });
+  if (!proveedor) {
+    throw new ErrorNegocio(404, "El proveedor seleccionado no existe.");
   }
+  return proveedor;
+}
 
-  throw new Error(
-    "Debe indicar proveedorId o proveedor.rut / proveedor.nombre."
-  );
+/**
+ * Unidades de cada producto que siguen en el proyecto: salidas menos retornos.
+ */
+async function saldoEnProyecto(tx, proyectoId, productoIds) {
+  const filas = await tx.$queryRaw`
+    SELECT i."productoId" AS "productoId",
+           SUM(CASE WHEN m.tipo = 'SALIDA' THEN i.cantidad ELSE -i.cantidad END)::int AS saldo
+    FROM "MovimientoProyectoItem" i
+    JOIN "MovimientoProyecto" m ON m.id = i."movimientoId"
+    WHERE m."proyectoId" = ${proyectoId}
+      AND i."productoId" = ANY(${productoIds}::int[])
+    GROUP BY i."productoId"`;
+  return new Map(filas.map((f) => [f.productoId, f.saldo]));
 }
 
 // =========================
 // Egresos (salidas) desde bodega a proyecto
 // =========================
 app.post("/proyectos/salidas", async (req, res) => {
+  const { proyectoId, documento, observacion, items } = req.body || {};
+
   try {
-    console.log("[POST /proyectos/salidas] body:", req.body);
+    const movimiento = await prisma.$transaction(async (tx) => {
+      const proyecto = await resolveProyecto(tx, proyectoId, { exigirActivo: true });
+      const bodega = await resolveBodegaPrincipal(tx);
+      const lineas = await itemsConProductos(tx, items);
 
-    const { proyectoId, documento, observacion, items } = req.body || {};
-
-    // 1) Validar y resolver proyecto
-    let proyecto;
-    try {
-      // acepta { proyectoId } gracias a resolveProyecto
-      proyecto = await resolveProyecto({ proyectoId });
-    } catch (err) {
-      console.error("[POST /proyectos/salidas] Proyecto inválido:", err);
-      return res
-        .status(400)
-        .json({ error: err.message || "Proyecto inválido." });
-    }
-
-    // 2) Resolver bodega inicial (desde donde sale el stock)
-    let bodega;
-    try {
-      bodega = await resolveBodegaInicial();
-    } catch (err) {
-      console.error("[POST /proyectos/salidas] Bodega inválida:", err);
-      return res
-        .status(400)
-        .json({ error: err.message || "Bodega inválida." });
-    }
-
-    // 3) Validar items
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({
-        error:
-          "Debes enviar al menos un ítem con SKU y cantidad mayor a 0.",
-      });
-    }
-
-    const cleanedItems = [];
-    for (const raw of items) {
-      const sku = String(raw?.sku || "").trim();
-      const cantidadNum = Number(raw?.cantidad);
-
-      if (!sku) {
-        return res.status(400).json({
-          error: "Todos los ítems deben tener un SKU no vacío.",
-        });
-      }
-      if (!Number.isFinite(cantidadNum) || cantidadNum <= 0) {
-        return res.status(400).json({
-          error:
-            "Todos los ítems deben tener una cantidad numérica mayor a 0.",
-        });
-      }
-
-      cleanedItems.push({ sku, cantidad: cantidadNum });
-    }
-
-    // 4) Traer productos por SKU
-    const skus = cleanedItems.map((it) => it.sku);
-    const productos = await prisma.producto.findMany({
-      where: { sku: { in: skus } },
-    });
-
-    if (productos.length !== cleanedItems.length) {
-      const encontrados = new Set(productos.map((p) => p.sku));
-      const faltantes = cleanedItems
-        .filter((it) => !encontrados.has(it.sku))
-        .map((it) => it.sku);
-
-      return res.status(400).json({
-        error:
-          "Hay productos del formulario que no existen en el catálogo: " +
-          faltantes.join(", "),
-      });
-    }
-
-    const mapProductos = new Map();
-    for (const p of productos) {
-      mapProductos.set(p.sku, p);
-    }
-
-    // 5) Transacción: cabecera + ítems + movimiento de stock (usando registrarSalida)
-    const result = await prisma.$transaction(async (tx) => {
-      const mov = await tx.movimientoProyecto.create({
+      const cabecera = await tx.movimientoProyecto.create({
         data: {
           tipo: ProyectoMovTipo.SALIDA,
-          tipoDocumento: null,
-          numeroDocumento:
-            documento && String(documento).trim() !== ""
-              ? String(documento).trim()
-              : null,
-          observacion:
-            observacion && String(observacion).trim() !== ""
-              ? String(observacion).trim()
-              : null,
-          proyecto: {
-            connect: { id: proyecto.id },
-          },
-          bodega: {
-            connect: { id: bodega.id },
-          },
+          proyectoId: proyecto.id,
+          bodegaId: bodega.id,
+          numeroDocumento: textoOpcional(documento, 100),
+          observacion: textoOpcional(observacion, 1000),
+          usuarioId: req.user.id,
         },
       });
 
-      for (const it of cleanedItems) {
-        const prod = mapProductos.get(it.sku);
-        const costoUnitario = prod.ppp ?? 0;
-
-        // Ítem del movimiento de proyecto
+      for (const { producto, cantidad } of lineas) {
+        await registrarSalida(tx, {
+          productoId: producto.id,
+          cantidad,
+          refTipo: RefTipo.MOVIMIENTO_PROYECTO_SALIDA,
+          refId: cabecera.id,
+          usuarioId: req.user.id,
+        });
         await tx.movimientoProyectoItem.create({
           data: {
-            movimientoId: mov.id,
-            productoId: prod.id,
-            cantidad: it.cantidad,
-            costoUnitario,
+            movimientoId: cabecera.id,
+            productoId: producto.id,
+            cantidad,
+            costoUnitario: producto.ppp,
           },
-        });
-
-        // Movimiento de stock + actualización de stock/PPP
-        await registrarSalida(tx, {
-          productoId: prod.id,
-          cantidad: it.cantidad,
-          refTipo: RefTipo.MOVIMIENTO_PROYECTO_SALIDA,
-          refId: mov.id,
         });
       }
 
-      return mov;
+      return cabecera;
     });
 
-    return res.status(201).json({
-      ok: true,
-      movimientoId: result.id,
-    });
+    return res.status(201).json({ ok: true, movimientoId: movimiento.id });
   } catch (e) {
-    console.error("[POST /proyectos/salidas] Error:", e);
-    const msg =
-      e instanceof Error
-        ? e.message
-        : "Error interno al registrar egreso.";
-    return res.status(400).json({ error: msg });
+    return responderError(res, e, "POST /proyectos/salidas", "Error al registrar la salida.");
   }
 });
 
-
-// RETORNOS desde proyecto
+// RETORNOS desde proyecto: solo lo que salió al proyecto y no ha vuelto
 app.post("/proyectos/retornos", async (req, res) => {
   const body = req.body || {};
 
-  if (!Array.isArray(body.items) || body.items.length === 0) {
-    return res
-      .status(400)
-      .json({ error: "Debe incluir al menos un ítem." });
+  let fecha = new Date();
+  if (body.fecha) {
+    fecha = parseDate(body.fecha);
+    if (Number.isNaN(fecha.getTime()) || fecha > new Date()) {
+      return res.status(400).json({ error: "Fecha inválida." });
+    }
   }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const proyecto = await resolveProyecto(tx, body);
+      const proyecto = await resolveProyecto(tx, body.proyectoId);
       const bodega = await resolveBodegaPrincipal(tx);
+      const lineas = await itemsConProductos(tx, body.items);
 
-      const header = await tx.movimientoProyecto.create({
+      const saldos = await saldoEnProyecto(
+        tx,
+        proyecto.id,
+        lineas.map((l) => l.producto.id)
+      );
+      for (const { producto, cantidad } of lineas) {
+        const enProyecto = saldos.get(producto.id) ?? 0;
+        if (cantidad > enProyecto) {
+          throw new ErrorNegocio(
+            409,
+            enProyecto > 0
+              ? `No puedes retornar ${cantidad} de ${producto.sku}: en el proyecto "${proyecto.nombre}" quedan ${enProyecto} sin retornar.`
+              : `No hay unidades de ${producto.sku} pendientes de retorno en el proyecto "${proyecto.nombre}".`
+          );
+        }
+      }
+
+      const cabecera = await tx.movimientoProyecto.create({
         data: {
           tipo: ProyectoMovTipo.RETORNO,
-          fecha: parseDate(body.fecha) || new Date(),
-          tipoDocumento: null,
-          numeroDocumento:
-            body.documento && String(body.documento).trim() !== ""
-              ? String(body.documento).trim()
-              : null,
-          observacion:
-            body.observacion && String(body.observacion).trim() !== ""
-              ? String(body.observacion).trim()
-              : null,
-          proyecto: {
-            connect: { id: proyecto.id },
-          },
-          bodega: {
-            connect: { id: bodega.id },
-          },
+          fecha,
+          proyectoId: proyecto.id,
+          bodegaId: bodega.id,
+          numeroDocumento: textoOpcional(body.documento, 100),
+          observacion: textoOpcional(body.observacion, 1000),
+          usuarioId: req.user.id,
         },
       });
 
-      for (const raw of body.items) {
-        const cantidad = Number(raw?.cantidad);
-        if (!Number.isFinite(cantidad) || cantidad <= 0) {
-          throw new Error("Ítem inválido: cantidad > 0 requerida.");
-        }
-
-        let prod = null;
-        if (raw.productoId) {
-          prod = await tx.producto.findUnique({
-            where: { id: Number(raw.productoId) },
-          });
-        } else if (raw.sku) {
-          prod = await tx.producto.findUnique({
-            where: { sku: String(raw.sku).trim() },
-          });
-        } else {
-          throw new Error(
-            "Ítem inválido: debe incluir productoId o sku."
-          );
-        }
-
-        if (!prod) {
-          throw new Error(
-            `Producto no encontrado (${raw?.productoId ?? raw?.sku}).`
-          );
-        }
-
-        const costoUnitario = prod.ppp
-          ? Number.parseFloat(String(prod.ppp))
-          : 0;
-
+      for (const { producto, cantidad } of lineas) {
         await tx.movimientoProyectoItem.create({
           data: {
-            movimientoId: header.id,
-            productoId: prod.id,
+            movimientoId: cabecera.id,
+            productoId: producto.id,
             cantidad,
-            costoUnitario,
+            costoUnitario: producto.ppp,
           },
         });
-
         await registrarEntradaRetorno(tx, {
-          productoId: prod.id,
+          productoId: producto.id,
           cantidad,
-          refTipo: RefTipo.MOVIMIENTO_PROYECTO_RETORNO, // 👈 enum correcto
-          refId: header.id,
+          refTipo: RefTipo.MOVIMIENTO_PROYECTO_RETORNO,
+          refId: cabecera.id,
+          usuarioId: req.user.id,
         });
       }
 
-      return { header, proyecto, bodega };
+      return { cabecera, proyecto };
     });
 
     res.status(201).json({
       ok: true,
-      movimientoId: result.header.id,
-      proyecto: {
-        id: result.proyecto.id,
-        nombre: result.proyecto.nombre,
-      },
+      movimientoId: result.cabecera.id,
+      proyecto: { id: result.proyecto.id, nombre: result.proyecto.nombre },
     });
   } catch (e) {
-    console.error("[POST /proyectos/retornos] Error:", e?.message || e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "POST /proyectos/retornos", "Error al registrar el retorno.");
   }
 });
 
@@ -1318,6 +1238,7 @@ app.get("/reportes/ppp_historico.csv", async (_req, res) => {
             nombre: true,
           },
         },
+        usuario: { select: { email: true } },
       },
     });
 
@@ -1359,6 +1280,8 @@ app.get("/reportes/ppp_historico.csv", async (_req, res) => {
         valorMovimiento,
         refTipo,
         refId,
+        motivo: m.motivo ?? "",
+        usuario: m.usuario?.email ?? "",
       });
 
       const key = sku || String(m.productoId);
@@ -1437,6 +1360,8 @@ app.get("/reportes/ppp_historico.csv", async (_req, res) => {
       "Valor movimiento (CLP)",
       "Ref tipo",
       "Ref ID",
+      "Motivo",
+      "Usuario",
     ];
     lines.push(detalleHeaders.map(escapeCsv).join(";"));
 
@@ -1454,6 +1379,8 @@ app.get("/reportes/ppp_historico.csv", async (_req, res) => {
           Math.round(d.valorMovimiento),
           d.refTipo,
           d.refId ?? "",
+          d.motivo,
+          d.usuario,
         ].map(escapeCsv).join(";")
       );
     }
@@ -1742,7 +1669,6 @@ app.get("/proveedores", async (req, res) => {
     const rows = await prisma.proveedor.findMany({
       where,
       orderBy: { nombre: "asc" },
-      take: 30,
       select: {
         id: true,
         nombre: true,
@@ -1932,113 +1858,67 @@ app.delete("/proveedores/:id", async (req, res) => {
 
 app.post("/devoluciones/proveedor", async (req, res) => {
   const body = req.body || {};
-  console.log(
-    "[POST /devoluciones/proveedor] body:",
-    JSON.stringify(body, null, 2)
-  );
 
-  if (!Array.isArray(body.items) || body.items.length === 0) {
-    return res
-      .status(400)
-      .json({ error: "Debe incluir al menos un ítem." });
+  // El formulario envía "NC"; cualquier valor que no sea del enum queda como nota de crédito
+  const tipoDocumento = Object.values(TipoDocumento).includes(body.tipoDocumento)
+    ? body.tipoDocumento
+    : TipoDocumento.NOTA_CREDITO;
+
+  let fecha = new Date();
+  if (body.fecha) {
+    fecha = parseDate(body.fecha);
+    if (Number.isNaN(fecha.getTime()) || fecha > new Date()) {
+      return res.status(400).json({ error: "Fecha inválida." });
+    }
   }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // 1) Proveedor
       const proveedor = await resolveProveedor(tx, body);
-
-      // 2) Bodega principal
       const bodega = await resolveBodegaPrincipal(tx);
+      const lineas = await itemsConProductos(tx, body.items);
 
-      // 3) Cabecera de devolución
-      const header = await tx.devolucionProveedor.create({
+      const cabecera = await tx.devolucionProveedor.create({
         data: {
-          proveedor: {
-            connect: { id: proveedor.id },
-          },
-          bodega: {
-            connect: { id: bodega.id },
-          },
-          fecha: parseDate(body.fecha) || new Date(),
-
-          numeroDocumento: body.numeroDocumento
-            ? String(body.numeroDocumento).trim()
-            : null,
-          observacion: body.observacion ?? null,
+          proveedorId: proveedor.id,
+          bodegaId: bodega.id,
+          fecha,
+          tipoDocumento,
+          numeroDocumento: textoOpcional(body.numeroDocumento, 100) ?? "SIN_NUMERO",
+          observacion: textoOpcional(body.observacion, 1000),
+          usuarioId: req.user.id,
         },
       });
 
-      // 4) Ítems
-      for (const raw of body.items) {
-        const cantidad = Number(raw?.cantidad);
-        if (!Number.isFinite(cantidad) || cantidad <= 0) {
-          throw new Error("Ítem inválido: cantidad > 0 requerida.");
-        }
-
-        let prod = null;
-        if (raw.productoId) {
-          prod = await tx.producto.findUnique({
-            where: { id: Number(raw.productoId) },
-          });
-        } else if (raw.sku) {
-          prod = await tx.producto.findUnique({
-            where: { sku: String(raw.sku).trim() },
-          });
-        } else {
-          throw new Error(
-            "Ítem inválido: debe incluir productoId o sku."
-          );
-        }
-
-        if (!prod) {
-          throw new Error(
-            `Producto no encontrado (${raw?.productoId ?? raw?.sku}).`
-          );
-        }
-
-        const pppActual = prod.ppp
-          ? Number.parseFloat(String(prod.ppp))
-          : 0;
-
-        await tx.devolucionProveedorItem.create({
-          data: {
-            devolucionId: header.id,
-            productoId: prod.id,
-            cantidad,
-            costoUnitario: pppActual,
-          },
-        });
-
+      for (const { producto, cantidad } of lineas) {
         await registrarSalida(tx, {
-          productoId: prod.id,
+          productoId: producto.id,
           cantidad,
           refTipo: RefTipo.DEVOLUCION_PROVEEDOR,
-          refId: header.id,
+          refId: cabecera.id,
+          usuarioId: req.user.id,
+        });
+        await tx.devolucionProveedorItem.create({
+          data: {
+            devolucionId: cabecera.id,
+            productoId: producto.id,
+            cantidad,
+            costoUnitario: producto.ppp,
+          },
         });
       }
 
-      return { header, proveedor, bodega };
+      return { cabecera, proveedor, bodega };
     });
 
     return res.status(201).json({
       ok: true,
-      devolucionId: result.header.id,
-      proveedor: {
-        id: result.proveedor.id,
-        nombre: result.proveedor.nombre,
-      },
-      bodega: {
-        id: result.bodega.id,
-        nombre: result.bodega.nombre,
-      },
+      devolucionId: result.cabecera.id,
+      proveedor: { id: result.proveedor.id, nombre: result.proveedor.nombre },
+      bodega: { id: result.bodega.id, nombre: result.bodega.nombre },
     });
   } catch (e) {
-    console.error(
-      "[POST /devoluciones/proveedor] Error:",
-      e?.message || e
-    );
-    return res.status(400).json({ error: e?.message || String(e) });
+    return responderError(res, e, "POST /devoluciones/proveedor", "Error al registrar la devolución.");
   }
 });
 
@@ -2801,28 +2681,17 @@ function usuarioRespuesta(u) {
   };
 }
 
-// Error de regla de negocio con el código HTTP que corresponde
-class ErrorNegocio extends Error {
-  constructor(status, mensaje) {
-    super(mensaje);
-    this.status = status;
-  }
-}
-
 function responderErrorUsuarios(res, e, contexto, mensaje500) {
-  if (e instanceof ErrorNegocio) {
-    return res.status(e.status).json({ error: e.message });
-  }
   if (e?.code === "P2002") {
     return res.status(409).json({ error: "Ya existe un usuario con ese email." });
   }
-  if (e?.code === "P2034") {
-    return res
-      .status(409)
-      .json({ error: "Otro cambio se hizo al mismo tiempo. Intenta nuevamente." });
+  if (e?.code === "P2003") {
+    return res.status(409).json({
+      error:
+        "El usuario tiene movimientos registrados y no se puede eliminar: desactívalo para conservar la trazabilidad.",
+    });
   }
-  console.error(`[${contexto}] Error:`, e);
-  return res.status(500).json({ error: mensaje500 });
+  return responderError(res, e, contexto, mensaje500);
 }
 
 // Impide dejar el sistema sin administradores activos

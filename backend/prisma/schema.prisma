@@ -123,6 +123,10 @@ model Producto {
   stockMovimientos         StockMovimiento[]
   movProyectoItems         MovimientoProyectoItem[]
   devolucionProveedorItems DevolucionProveedorItem[]
+
+  @@index([categoriaId])
+  @@index([subcategoriaId])
+  @@index([proveedorId])
 }
 
 /**
@@ -139,8 +143,15 @@ model Ingreso {
   tipoDocumento   TipoDocumento
   numeroDocumento String
   observacion     String?
+  // Quién registró el ingreso (null en datos anteriores a la Fase 2)
+  usuarioId       Int?
+  usuario         User?         @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
 
   items IngresoItem[]
+
+  @@index([proveedorId])
+  @@index([bodegaId])
+  @@index([usuarioId])
 }
 
 model IngresoItem {
@@ -154,6 +165,9 @@ model IngresoItem {
 
   ingreso  Ingreso  @relation(fields: [ingresoId], references: [id])
   producto Producto @relation(fields: [productoId], references: [id])
+
+  @@index([ingresoId])
+  @@index([productoId])
 }
 
 /**
@@ -171,9 +185,14 @@ model StockMovimiento {
   pppDespues    Decimal        @db.Decimal(12, 2)
   refTipo       RefTipo
   refId         Int?
+  // Motivo del ajuste manual (refTipo AJUSTE)
+  motivo        String?
+  usuarioId     Int?
+  usuario       User?          @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   createdAt     DateTime       @default(now())
 
   @@index([productoId, createdAt])
+  @@index([usuarioId])
 }
 
 /**
@@ -191,8 +210,14 @@ model MovimientoProyecto {
   tipoDocumento   TipoDocumento?
   numeroDocumento String?
   observacion     String?
+  usuarioId       Int?
+  usuario         User?           @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
 
   items MovimientoProyectoItem[]
+
+  @@index([proyectoId])
+  @@index([bodegaId])
+  @@index([usuarioId])
 }
 
 model MovimientoProyectoItem {
@@ -204,6 +229,9 @@ model MovimientoProyectoItem {
 
   movimiento MovimientoProyecto @relation(fields: [movimientoId], references: [id])
   producto   Producto           @relation(fields: [productoId], references: [id])
+
+  @@index([movimientoId])
+  @@index([productoId])
 }
 
 /**
@@ -220,8 +248,14 @@ model DevolucionProveedor {
   tipoDocumento   TipoDocumento @default(NOTA_CREDITO)
   numeroDocumento String
   observacion     String?
+  usuarioId       Int?
+  usuario         User?         @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
 
   items DevolucionProveedorItem[]
+
+  @@index([proveedorId])
+  @@index([bodegaId])
+  @@index([usuarioId])
 }
 
 model DevolucionProveedorItem {
@@ -233,6 +267,9 @@ model DevolucionProveedorItem {
 
   devolucion DevolucionProveedor @relation(fields: [devolucionId], references: [id])
   producto   Producto            @relation(fields: [productoId], references: [id])
+
+  @@index([devolucionId])
+  @@index([productoId])
 }
 
 /**
@@ -281,4 +318,10 @@ model User {
 
   workerId Int?    @unique
   worker   Worker? @relation(fields: [workerId], references: [id])
+
+  // Trazabilidad: lo que registró este usuario
+  ingresos              Ingreso[]
+  stockMovimientos      StockMovimiento[]
+  movimientosProyecto   MovimientoProyecto[]
+  devolucionesProveedor DevolucionProveedor[]
 }
