@@ -5,9 +5,7 @@ import type {
   AxiosRequestConfig,
   AxiosResponse,
 } from "axios";
-
-const API_URL =
-  import.meta.env.VITE_API_URL?.replace(/\/+$/, "") || "http://localhost:4000";
+import { API_URL } from "./config";
 
 const http: AxiosInstance = axios.create({
   baseURL: API_URL,

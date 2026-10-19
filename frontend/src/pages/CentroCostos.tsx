@@ -1,5 +1,5 @@
 // src/pages/CentroCostos.tsx
-import React, {
+import {
   Fragment,
   useMemo,
   useState,
@@ -12,10 +12,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { http } from "../lib/http";
-
-// URL base del backend para abrir el CSV en una pestaña nueva
-const API_URL: string =
-  import.meta.env.VITE_API_URL || "http://localhost:4000";
+import { API_URL } from "../lib/config";
 
 /* =========================
    Tipos

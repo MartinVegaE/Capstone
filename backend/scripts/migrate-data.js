@@ -1,11 +1,13 @@
 /**
  * Data Migration Script: SQLite → PostgreSQL
- * 
+ *
  * This script migrates all data from the SQLite backup to PostgreSQL,
  * respecting foreign key relationships and handling data transformation.
+ *
+ * Usa el módulo node:sqlite incluido en Node (>= 22.13), sin dependencias nativas.
  */
 
-const sqlite3 = require('sqlite3').verbose();
+const { DatabaseSync } = require('node:sqlite');
 const { PrismaClient } = require('@prisma/client');
 const path = require('path');
 
@@ -26,40 +28,23 @@ const stats = {
  * Open SQLite database
  */
 function openSQLiteDB(dbPath) {
-    return new Promise((resolve, reject) => {
-        const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READONLY, (err) => {
-            if (err) {
-                reject(err);
-            } else {
-                console.log(`✅ Connected to SQLite: ${dbPath}`);
-                resolve(db);
-            }
-        });
-    });
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    console.log(`✅ Connected to SQLite: ${dbPath}`);
+    return db;
 }
 
 /**
  * Query SQLite database
  */
 function querySQLite(db, sql, params = []) {
-    return new Promise((resolve, reject) => {
-        db.all(sql, params, (err, rows) => {
-            if (err) reject(err);
-            else resolve(rows);
-        });
-    });
+    return db.prepare(sql).all(...params);
 }
 
 /**
  * Close SQLite database
  */
 function closeSQLiteDB(db) {
-    return new Promise((resolve, reject) => {
-        db.close((err) => {
-            if (err) reject(err);
-            else resolve();
-        });
-    });
+    db.close();
 }
 
 /**
@@ -515,7 +500,15 @@ async function main() {
 
         console.log('🚀 Starting data migration: SQLite → PostgreSQL\n');
         console.log(`📁 SQLite backup: ${SQLITE_DB_PATH}`);
-        console.log(`🐘 PostgreSQL database: fire_stock_db\n`);
+
+        // Solo sobre una base vacía: el script inserta con IDs explícitos.
+        const existentes = await prisma.categoria.count();
+        if (existentes > 0) {
+            throw new Error(
+                'La base de datos ya tiene datos. Este script solo se ejecuta sobre una base vacía ' +
+                '(recréala con `docker compose down -v` y `npm run db:migrate`).'
+            );
+        }
 
         // Open SQLite connection
         db = await openSQLiteDB(SQLITE_DB_PATH);

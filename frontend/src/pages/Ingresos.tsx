@@ -1,9 +1,8 @@
 // src/pages/Ingresos.tsx
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCategorias } from "../api/catalogs";
-
-const API_URL = "http://localhost:4000";
+import { API_URL } from "../lib/config";
 
 /* =========================
    Tipos
@@ -212,11 +211,7 @@ export default function IngresosPage() {
   });
 
   // Catálogo de categorías y subcategorías
-  const {
-    data: categorias,
-    isLoading: loadingCategorias,
-    isError: errorCategorias,
-  } = useCategorias();
+  const { data: categorias, isError: errorCategorias } = useCategorias();
 
   const {
     data: subcategorias,
@@ -344,10 +339,9 @@ export default function IngresosPage() {
           sku: it.sku.trim(),
           nombre: it.nombre.trim(),
           categoriaCodigo: it.categoriaCodigo || undefined,
-          subcategoriaId:
-            it.subcategoriaId && it.subcategoriaId !== ""
-              ? Number(it.subcategoriaId)
-              : undefined,
+          subcategoriaId: it.subcategoriaId
+            ? Number(it.subcategoriaId)
+            : undefined,
           cantidad: it.cantidadNum,
           costoUnitario: it.costoNum,
           stockMinimo: it.stockMinNum,

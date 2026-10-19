@@ -1,8 +1,6 @@
 // src/pages/RetornosProyecto.tsx
 import React, { useEffect, useState } from "react";
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
+import { API_URL } from "../lib/config";
 
 // Tipos para el listado
 interface MovimientoItem {
@@ -56,7 +54,7 @@ const RetornosProyectoPage: React.FC = () => {
 
   async function loadProyectos() {
     try {
-      const resp = await fetch(`${API_BASE_URL}/proyectos`);
+      const resp = await fetch(`${API_URL}/proyectos`);
       if (!resp.ok) throw new Error("Error cargando proyectos");
       const data: Proyecto[] = await resp.json();
       setProyectos(data);
@@ -69,7 +67,7 @@ const RetornosProyectoPage: React.FC = () => {
     try {
       setLoadingList(true);
       const resp = await fetch(
-        `${API_BASE_URL}/proyectos/movimientos?tipo=RETORNO&page=1&pageSize=20`
+        `${API_URL}/proyectos/movimientos?tipo=RETORNO&page=1&pageSize=20`
       );
       if (!resp.ok) throw new Error("Error cargando retornos");
       const json = await resp.json();
@@ -154,7 +152,7 @@ const RetornosProyectoPage: React.FC = () => {
 
     try {
       setSaving(true);
-      const resp = await fetch(`${API_BASE_URL}/proyectos/retornos`, {
+      const resp = await fetch(`${API_URL}/proyectos/retornos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

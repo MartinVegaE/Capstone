@@ -5,6 +5,7 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
+import { API_URL } from "../lib/config";
 
 type UserRole = "ADMIN" | "BODEGA"; // los roles que realmente usas hoy
 
@@ -25,9 +26,6 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const STORAGE_KEY = "fp-auth";
 
-// misma base que el resto de tus hooks de API
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -51,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Login contra el backend real
   async function login(email: string, password: string) {
-    const res = await fetch(`${API_BASE}/login`, {
+    const res = await fetch(`${API_URL}/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),

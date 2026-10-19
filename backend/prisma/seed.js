@@ -1,10 +1,38 @@
 // prisma/seed.js
+// Datos base para una instalación nueva (idempotente: se puede ejecutar varias veces).
+// Uso: npm run db:seed
+require("dotenv").config();
 const { PrismaClient } = require("@prisma/client");
+const bcrypt = require("bcryptjs");
+
 const prisma = new PrismaClient();
 
-async function main() {
-  // 1) Bodega principal
-  const bodegaPrincipal = await prisma.bodega.upsert({
+const CATEGORIAS = [
+  {
+    codigo: "EXT",
+    nombre: "Extinción",
+    subcategorias: ["Bombas de impulsión", "Fitting", "Sprinkler"],
+  },
+  {
+    codigo: "DET",
+    nombre: "Detección",
+    subcategorias: ["Sensores", "Centrales", "Tuberías EMT", "Cajas de distribución"],
+  },
+  {
+    codigo: "ACF",
+    nombre: "Activo fijo",
+    subcategorias: ["Cajones de trabajo", "Herramientas menores", "Escaleras", "Nipleras"],
+  },
+  {
+    codigo: "FUN",
+    nombre: "Fungibles",
+    subcategorias: ["EPP"],
+  },
+];
+
+async function seedCatalogo() {
+  // Bodega principal: ingresos, salidas y devoluciones operan sobre ella
+  await prisma.bodega.upsert({
     where: { nombre: "Bodega principal" },
     update: {},
     create: {
@@ -15,104 +43,69 @@ async function main() {
     },
   });
 
-   // 2) Proveedor especial: Bodega inicial
-  const proveedorBodegaInicial = await prisma.proveedor.upsert({
-    where: { rut: "BODEGA_INICIAL" }, // usar campo único
+  // Proveedor especial para cargar el stock inicial
+  await prisma.proveedor.upsert({
+    where: { rut: "BODEGA_INICIAL" },
     update: {},
-    create: {
-      nombre: "Bodega inicial",
-      rut: "BODEGA_INICIAL",
-      email: null,
-      telefono: null,
-      direccion: null,
-    },
+    create: { nombre: "Bodega inicial", rut: "BODEGA_INICIAL" },
   });
 
-
-  // 3) Categorías y subcategorías
-  const categoriasConfig = [
-    {
-      codigo: "EXT",
-      nombre: "Extinción",
-      subcategorias: ["Bombas de impulsión", "Fitting", "Sprinkler"],
-    },
-    {
-      codigo: "DET",
-      nombre: "Detección",
-      subcategorias: ["Sensores", "Centrales", "Tuberías EMT", "Cajas de distribución"],
-    },
-    {
-      codigo: "ACF",
-      nombre: "Activo fijo",
-      subcategorias: ["Cajones de trabajo", "Herramientas menores", "Escaleras", "Nipleras"],
-    },
-    {
-      codigo: "FUN",
-      nombre: "Fungibles",
-      subcategorias: ["EPP"],
-    },
-  ];
-
-  for (const cat of categoriasConfig) {
+  for (const cat of CATEGORIAS) {
     const categoria = await prisma.categoria.upsert({
       where: { codigo: cat.codigo },
-      update: {
-        nombre: cat.nombre,
-      },
-      create: {
-        codigo: cat.codigo,
-        nombre: cat.nombre,
-      },
+      update: { nombre: cat.nombre },
+      create: { codigo: cat.codigo, nombre: cat.nombre },
     });
 
-    for (const nombreSub of cat.subcategorias) {
+    for (const nombre of cat.subcategorias) {
       await prisma.subcategoria.upsert({
-        // este nombre viene del @@unique([categoriaId, nombre]) del schema
-        where: {
-          categoriaId_nombre: {
-            categoriaId: categoria.id,
-            nombre: nombreSub,
-          },
-        },
+        where: { categoriaId_nombre: { categoriaId: categoria.id, nombre } },
         update: {},
-        create: {
-          nombre: nombreSub,
-          categoriaId: categoria.id,
-        },
+        create: { nombre, categoriaId: categoria.id },
       });
     }
   }
+}
 
-  // 4) Proyectos demo (centros de costo)
-  const proyecto1 = await prisma.proyecto.upsert({
-    where: { nombre: "Proyecto Demo 1" },
-    update: {},
-    create: {
-      nombre: "Proyecto Demo 1",
-      codigo: "P-001",
-      activo: true,
+async function seedAdmin() {
+  const email = (process.env.SEED_ADMIN_EMAIL || "").trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD || "";
+
+  if (!email || !password) {
+    console.warn(
+      "⚠️  SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD no están definidos: no se crea el administrador."
+    );
+    return;
+  }
+  if (password.length < 12) {
+    throw new Error("SEED_ADMIN_PASSWORD debe tener al menos 12 caracteres.");
+  }
+
+  const existente = await prisma.user.findUnique({ where: { email } });
+  if (existente) {
+    console.log(`  - Administrador ${email} ya existe (no se modifica).`);
+    return;
+  }
+
+  await prisma.user.create({
+    data: {
+      email,
+      passwordHash: await bcrypt.hash(password, 10),
+      role: "ADMIN",
     },
   });
+  console.log(`  - Administrador creado: ${email}`);
+}
 
-  const proyecto2 = await prisma.proyecto.upsert({
-    where: { nombre: "Proyecto Demo 2" },
-    update: {},
-    create: {
-      nombre: "Proyecto Demo 2",
-      codigo: "P-002",
-      activo: true,
-    },
-  });
-
-  console.log("✅ Seed completado:");
-  console.log("  - Bodega principal:", bodegaPrincipal.nombre);
-  console.log("  - Proveedor especial:", proveedorBodegaInicial.nombre);
-  console.log("  - Proyectos:", proyecto1.nombre, ",", proyecto2.nombre);
+async function main() {
+  await seedCatalogo();
+  console.log("✅ Catálogo base listo (bodega principal, categorías y subcategorías).");
+  await seedAdmin();
 }
 
 main()
   .catch((e) => {
-    console.error("❌ Error en seed:", e);
+    console.error("❌ Error en seed:", e.message || e);
     process.exit(1);
   })
   .finally(async () => {

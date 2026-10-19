@@ -1,33 +1,11 @@
-Cosas para instalar:
-Node.js 18+
-Git
-Docker Desktop
+Las instrucciones de instalación y ejecución están en el README.md de la raíz del repositorio.
 
-Para correr las consolas:
-cd C:\Capstone\backend (Esto depende de donde tengan la carpeta de capstone)
-node index.js
+Resumen:
+  docker compose up -d                                   (base de datos PostgreSQL)
+  cd backend  && npm install && npm run db:migrate && npm run db:seed && npm run dev
+  cd frontend && npm install && npm run dev
 
-cd C:\Capstone\frontend
-npm run dev
+Requisitos: Node.js 22.13 o superior, Git y Docker Desktop.
 
-cd C:\Capstone\mobile
- npx expo start --tunnel -c
-
-Hacer commit y push:
-cd C:\Capstone
-git init → Inicializa un repositorio Git en la carpeta actual.
-git status → Muestra cambios pendientes, rama actual y estado del repo.
-git add . / git add -A → Agrega cambios al “staging” para el próximo commit.
-git commit -m "mensaje" → Crea un commit con los cambios agregados.
-git branch -M main → Crea/renombra la rama actual a main.
-git remote add origin <URL> → Vincula tu repo local con un remoto (GitHub).
-git remote -v → Lista los remotos configurados.
-git push -u origin main → Sube la rama main al remoto y la deja como upstream.
-git fetch origin → Descarga referencias del remoto (sin fusionar).
-git pull --rebase origin main → Trae cambios remotos y re-aplica tus commits encima (historial más limpio).
-git mv <origen> <destino> → Mueve/renombra archivos o carpetas trackeadas por Git.
-
-Usuario de prueba:
-Super admin:
-   email:    admin@fireprevention.cl
-   password: ********
+El usuario administrador inicial se define en backend/.env (SEED_ADMIN_EMAIL y SEED_ADMIN_PASSWORD).
+Las contraseñas no se guardan en este repositorio.

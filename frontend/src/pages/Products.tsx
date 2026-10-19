@@ -1,5 +1,5 @@
 // src/pages/Products.tsx
-import React, {
+import {
   Fragment,
   useMemo,
   useState,
@@ -9,6 +9,7 @@ import React, {
 import { Dialog, Transition } from "@headlessui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { http } from "../lib/http";
+import { API_URL } from "../lib/config";
 import { useCategorias } from "../api/catalogs";
 
 /* =========================
@@ -90,12 +91,8 @@ const CATEGORY_OPTIONS = [
 const PLACEHOLDER_IMG =
   "https://via.placeholder.com/80x80.png?text=Producto";
 
-// Base de API para exportar CSV
-const API_BASE =
-  import.meta.env.VITE_API_URL ?? "http://localhost:4000";
-
 function openCsv(path: string) {
-  const url = `${API_BASE}${path}`;
+  const url = `${API_URL}${path}`;
   window.open(url, "_blank");
 }
 
@@ -446,10 +443,9 @@ export default function ProductsPage() {
       return;
     }
 
-    const subcategoriaId =
-      form.subcategoriaId && form.subcategoriaId !== ""
-        ? Number(form.subcategoriaId)
-        : null;
+    const subcategoriaId = form.subcategoriaId
+      ? Number(form.subcategoriaId)
+      : null;
 
     const catOption = CATEGORY_OPTIONS.find(
       (c) => c.code === form.categoriaCodigo

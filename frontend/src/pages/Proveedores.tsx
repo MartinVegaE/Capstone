@@ -1,8 +1,6 @@
 // src/pages/Proveedores.tsx
 import React, { useEffect, useMemo, useState } from "react";
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:4000";
+import { API_URL } from "../lib/config";
 
 interface Proveedor {
   id: number;
@@ -53,7 +51,7 @@ const ProveedoresPage: React.FC = () => {
     try {
       setLoading(true);
       const qs = mostrarInactivos ? "?incluirInactivos=1" : "";
-      const resp = await fetch(`${API_BASE_URL}/proveedores${qs}`);
+      const resp = await fetch(`${API_URL}/proveedores${qs}`);
       if (!resp.ok) throw new Error("Error cargando proveedores");
       const data: Proveedor[] = await resp.json();
       setProveedores(data);
@@ -156,11 +154,11 @@ const ProveedoresPage: React.FC = () => {
     try {
       setSaving(true);
 
-      let url = `${API_BASE_URL}/proveedores`;
+      let url = `${API_URL}/proveedores`;
       let method: "POST" | "PUT" = "POST";
 
       if (editingId != null) {
-        url = `${API_BASE_URL}/proveedores/${editingId}`;
+        url = `${API_URL}/proveedores/${editingId}`;
         method = "PUT";
       }
 
@@ -197,7 +195,7 @@ const ProveedoresPage: React.FC = () => {
 
     try {
       const resp = await fetch(
-        `${API_BASE_URL}/proveedores/${p.id}`,
+        `${API_URL}/proveedores/${p.id}`,
         { method: "DELETE" }
       );
       const json = await resp.json().catch(() => ({}));
@@ -216,7 +214,7 @@ const ProveedoresPage: React.FC = () => {
   async function reactivarProveedor(p: Proveedor) {
     try {
       const resp = await fetch(
-        `${API_BASE_URL}/proveedores/${p.id}`,
+        `${API_URL}/proveedores/${p.id}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },

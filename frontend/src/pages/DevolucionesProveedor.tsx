@@ -1,5 +1,5 @@
 // src/pages/DevolucionesProveedor.tsx
-import React, {
+import {
   Fragment,
   useMemo,
   useState,
@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import {
+  keepPreviousData,
   useQuery,
   useMutation,
   useQueryClient,
@@ -185,7 +186,7 @@ export default function DevolucionesProveedorPage() {
         page,
         pageSize,
       }),
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
   });
 
   const proveedoresFiltroQuery = useQuery({
