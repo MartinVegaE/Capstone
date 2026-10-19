@@ -208,6 +208,28 @@ describe("Ajustes y kardex", () => {
     assert.match(mov.motivo, /Stock inicial/);
   });
 
+  it("editar producto: cambia la categoría por código y permite quitar la subcategoría", async () => {
+    const det = await prisma.categoria.create({ data: { codigo: "DET", nombre: "Detección" } });
+    const p = await producto("EXT-1");
+    assert.equal(p.subcategoriaId, sub.id);
+
+    // Quitar la subcategoría enviando null (antes se ignoraba)
+    await agente.put(`/productos/${p.id}`).send({ subcategoriaId: null }).expect(200);
+    assert.equal((await producto("EXT-1")).subcategoriaId, null);
+
+    // Cambiar de categoría por código (antes no se guardaba)
+    await agente.put(`/productos/${p.id}`).send({ categoriaCodigo: "DET" }).expect(200);
+    assert.equal((await producto("EXT-1")).categoriaId, det.id);
+
+    // Una subcategoría de otra categoría se rechaza
+    await agente.put(`/productos/${p.id}`).send({ subcategoriaId: sub.id }).expect(400);
+    await agente.put(`/productos/${p.id}`).send({ categoriaCodigo: "EXT", subcategoriaId: sub.id }).expect(200);
+    await agente
+      .post("/productos")
+      .send({ sku: "DET-X", nombre: "Sensor", categoriaCodigo: "DET", subcategoriaId: sub.id, proveedorId: proveedor.id })
+      .expect(400);
+  });
+
   it("PATCH ajusta el stock con el motivo indicado", async () => {
     const p = await producto("EXT-2");
     await agente.patch(`/productos/${p.id}`).send({ stock: 9, motivo: "Conteo físico" }).expect(200);

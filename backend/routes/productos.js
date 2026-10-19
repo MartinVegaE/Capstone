@@ -2,7 +2,7 @@
 const express = require("express");
 const prisma = require("../db");
 const { registrarAjuste } = require("../services/stockService");
-const { responderError } = require("../errores");
+const { ErrorNegocio, responderError } = require("../errores");
 
 const { validarIdParam } = require("../lib/util");
 
@@ -143,6 +143,12 @@ router.post("/productos", async (req, res) => {
 
     // El stock inicial queda registrado como ajuste, para que el kardex cuadre
     const nuevo = await prisma.$transaction(async (tx) => {
+      if (subcategoriaIdNum) {
+        const sub = await tx.subcategoria.findUnique({ where: { id: subcategoriaIdNum } });
+        if (!sub || sub.categoriaId !== categoriaIdNum) {
+          throw new ErrorNegocio(400, "La subcategoría no pertenece a la categoría del producto.");
+        }
+      }
       const creado = await tx.producto.create({
         data: {
           sku: String(sku).trim(),
@@ -279,9 +285,10 @@ router.put("/productos/:id", async (req, res) => {
     data.categoriaId = catId;
   }
 
-  if (b.subcategoriaId != null) {
+  // undefined = no tocar; null o "" = quitar la subcategoría
+  if (b.subcategoriaId !== undefined) {
     if (b.subcategoriaId === "" || b.subcategoriaId === null) {
-      data.subcategoriaId = null; // limpiar subcategoría
+      data.subcategoriaId = null;
     } else {
       const subId = Number(b.subcategoriaId);
       if (!(Number.isInteger(subId) && subId > 0)) {
@@ -305,6 +312,33 @@ router.put("/productos/:id", async (req, res) => {
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
+      // El formulario envía la categoría por código (EXT, DET, ...)
+      if (data.categoriaId === undefined && b.categoriaCodigo) {
+        const categoria = await tx.categoria.findUnique({
+          where: { codigo: String(b.categoriaCodigo) },
+        });
+        if (!categoria) {
+          throw new ErrorNegocio(400, `La categoría ${b.categoriaCodigo} no existe.`);
+        }
+        data.categoriaId = categoria.id;
+      }
+
+      // La subcategoría debe pertenecer a la categoría (nueva o actual)
+      if (data.subcategoriaId) {
+        const actual = await tx.producto.findUnique({ where: { id }, select: { categoriaId: true } });
+        const sub = await tx.subcategoria.findUnique({ where: { id: data.subcategoriaId } });
+        if (!sub || sub.categoriaId !== (data.categoriaId ?? actual?.categoriaId)) {
+          throw new ErrorNegocio(400, "La subcategoría no pertenece a la categoría del producto.");
+        }
+      } else if (data.categoriaId !== undefined && data.subcategoriaId === undefined) {
+        // Cambió la categoría sin indicar subcategoría: la anterior ya no corresponde
+        const actual = await tx.producto.findUnique({
+          where: { id },
+          select: { categoriaId: true, subcategoriaId: true },
+        });
+        if (actual && actual.categoriaId !== data.categoriaId) data.subcategoriaId = null;
+      }
+
       if (stockNuevo !== undefined) {
         await registrarAjuste(tx, {
           productoId: id,
