@@ -7,7 +7,7 @@ import {
 } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { http } from "../lib/http";
+import { http, getHttpErrorMessage } from "../lib/http";
 
 /* =========================
    Tipos
@@ -204,7 +204,7 @@ export default function UsuariosPage() {
 
     setSaving(true);
     try {
-      const payload: any = {
+      const payload: { email: string; role: string; isActive: boolean; password?: string } = {
         email: form.email.trim(),
         role: form.role,
         isActive: form.isActive,
@@ -226,12 +226,8 @@ export default function UsuariosPage() {
         queryKey: ["usuarios"],
       });
       closePanel();
-    } catch (err: any) {
-      console.error("Error guardando usuario:", err);
-      alert(
-        err?.response?.data?.error ??
-          "Error guardando el usuario. Revisa la consola."
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -246,12 +242,8 @@ export default function UsuariosPage() {
       await queryClient.invalidateQueries({
         queryKey: ["usuarios"],
       });
-    } catch (err: any) {
-      console.error("Error cambiando estado de usuario:", err);
-      alert(
-        err?.response?.data?.error ??
-          "Error cambiando el estado del usuario."
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setDeletingId(null);
     }
@@ -270,12 +262,8 @@ export default function UsuariosPage() {
       await queryClient.invalidateQueries({
         queryKey: ["usuarios"],
       });
-    } catch (err: any) {
-      console.error("Error eliminando usuario:", err);
-      alert(
-        err?.response?.data?.error ??
-          "Error eliminando el usuario. Revisa la consola."
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setDeletingId(null);
     }
@@ -289,7 +277,7 @@ export default function UsuariosPage() {
     return (
       <div className="text-sm text-red-600">
         Error cargando usuarios:{" "}
-        {String((error as any).message ?? error)}
+        {getHttpErrorMessage(error)}
       </div>
     );
   }

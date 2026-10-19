@@ -1,6 +1,7 @@
 // src/pages/RetornosProyecto.tsx
 import React, { useEffect, useState } from "react";
-import { API_URL } from "../lib/config";
+import { http, getHttpErrorMessage } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 
 // Tipos para el listado
 interface MovimientoItem {
@@ -31,6 +32,7 @@ interface RetornoItemForm {
 }
 
 const RetornosProyectoPage: React.FC = () => {
+  const puedeEscribir = usePuedeEscribir();
   const [loadingList, setLoadingList] = useState(false);
   const [retornos, setRetornos] = useState<MovimientoRetorno[]>([]);
   const [total, setTotal] = useState(0);
@@ -54,27 +56,24 @@ const RetornosProyectoPage: React.FC = () => {
 
   async function loadProyectos() {
     try {
-      const resp = await fetch(`${API_URL}/proyectos`);
-      if (!resp.ok) throw new Error("Error cargando proyectos");
-      const data: Proyecto[] = await resp.json();
+      const { data } = await http.get<Proyecto[]>("/proyectos");
       setProyectos(data);
     } catch (e) {
-      console.error("Error proyectos:", e);
+      setErrorMsg(getHttpErrorMessage(e));
     }
   }
 
   async function loadRetornos() {
     try {
       setLoadingList(true);
-      const resp = await fetch(
-        `${API_URL}/proyectos/movimientos?tipo=RETORNO&page=1&pageSize=20`
+      const { data: json } = await http.get<{ data: MovimientoRetorno[]; total: number }>(
+        "/proyectos/movimientos",
+        { params: { tipo: "RETORNO", page: 1, pageSize: 20 } }
       );
-      if (!resp.ok) throw new Error("Error cargando retornos");
-      const json = await resp.json();
       setRetornos(json.data ?? []);
       setTotal(json.total ?? 0);
     } catch (e) {
-      console.error("Error retornos:", e);
+      setErrorMsg(getHttpErrorMessage(e));
     } finally {
       setLoadingList(false);
     }
@@ -152,24 +151,12 @@ const RetornosProyectoPage: React.FC = () => {
 
     try {
       setSaving(true);
-      const resp = await fetch(`${API_URL}/proyectos/retornos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const json = await resp.json();
-
-      if (!resp.ok || json.error) {
-        throw new Error(json.error || "Error al registrar el retorno.");
-      }
-
+      await http.post("/proyectos/retornos", payload);
       await loadRetornos();
       resetForm();
       setOpenForm(false);
-    } catch (e: any) {
-      console.error("Error creando retorno:", e);
-      setErrorMsg(e?.message || "Error al registrar el retorno.");
+    } catch (e) {
+      setErrorMsg(getHttpErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -193,20 +180,22 @@ const RetornosProyectoPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            resetForm();
-            setOpenForm(true);
-          }}
-          className="inline-flex items-center justify-center rounded-full bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
-        >
-          + Nuevo retorno desde proyecto
-        </button>
+        {puedeEscribir && (
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setOpenForm(true);
+            }}
+            className="inline-flex items-center justify-center rounded-full bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+          >
+            + Nuevo retorno desde proyecto
+          </button>
+        )}
       </div>
 
       {/* Formulario (panel) */}
-      {openForm && (
+      {openForm && puedeEscribir && (
         <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>

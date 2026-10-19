@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -14,6 +15,18 @@ const WARNING_DURATION_SECONDS = WARNING_DURATION_MS / 1000;
 // Mientras haya actividad, avisamos al servidor cada 5 min para que no venza la
 // sesión (que expira en el servidor tras SESSION_IDLE_MINUTES sin peticiones).
 const KEEPALIVE_MS = 5 * 60 * 1000;
+// Las pestañas comparten la actividad: trabajar en una evita que otra, olvidada,
+// cierre la sesión de todas.
+const CANAL_ACTIVIDAD = "fs-actividad";
+const AVISO_ACTIVIDAD_MS = 5 * 1000;
+
+const EVENTOS_ACTIVIDAD = [
+  "mousemove",
+  "mousedown",
+  "keydown",
+  "scroll",
+  "touchstart",
+] as const;
 
 interface SessionTimeoutManagerProps {
   children: ReactNode;
@@ -27,14 +40,14 @@ export function SessionTimeoutManager({
   const [showWarning, setShowWarning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const lastActivityRef = useRef(Date.now());
-  const lastKeepAliveRef = useRef(Date.now());
   const warningTimeoutRef = useRef<number | null>(null);
   const logoutTimeoutRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);
+  const lastKeepAliveRef = useRef(Date.now());
+  const lastBroadcastRef = useRef(0);
 
   // Limpia todos los timers/intervalos
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     if (warningTimeoutRef.current !== null) {
       window.clearTimeout(warningTimeoutRef.current);
       warningTimeoutRef.current = null;
@@ -47,49 +60,37 @@ export function SessionTimeoutManager({
       window.clearInterval(countdownIntervalRef.current);
       countdownIntervalRef.current = null;
     }
-  };
+  }, []);
 
   // Arranca los timers desde "ahora"
-  const startTimers = () => {
-    if (!isAuthenticated) return;
-
+  const startTimers = useCallback(() => {
     clearTimers();
-    lastActivityRef.current = Date.now();
 
-    const warningDelay = INACTIVITY_LIMIT_MS - WARNING_DURATION_MS;
-
-    // Timer para mostrar el aviso antes de cerrar sesión
+    // Aviso antes de cerrar la sesión, con contador regresivo visual
     warningTimeoutRef.current = window.setTimeout(() => {
       setShowWarning(true);
       setSecondsLeft(WARNING_DURATION_SECONDS);
-
-      // Contador regresivo visual
       countdownIntervalRef.current = window.setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            // Dejamos que el timer de logout haga el cierre
-            window.clearInterval(countdownIntervalRef.current!);
-            countdownIntervalRef.current = null;
-            return 0;
-          }
-          return prev - 1;
-        });
+        setSecondsLeft((prev) => Math.max(0, prev - 1));
       }, 1000);
-    }, warningDelay);
+    }, INACTIVITY_LIMIT_MS - WARNING_DURATION_MS);
 
-    // Timer de cierre de sesión definitivo
+    // Cierre de sesión definitivo
     logoutTimeoutRef.current = window.setTimeout(() => {
       setShowWarning(false);
       setSecondsLeft(0);
-      if (countdownIntervalRef.current !== null) {
-        window.clearInterval(countdownIntervalRef.current);
-        countdownIntervalRef.current = null;
-      }
-      logout();
+      clearTimers();
+      void logout();
     }, INACTIVITY_LIMIT_MS);
-  };
+  }, [clearTimers, logout]);
 
-  // Manejo de eventos de actividad + lifecycle
+  // Reinicia la cuenta por actividad (en esta pestaña o en otra)
+  const reiniciar = useCallback(() => {
+    setShowWarning(false);
+    setSecondsLeft(0);
+    startTimers();
+  }, [startTimers]);
+
   useEffect(() => {
     if (!isAuthenticated) {
       clearTimers();
@@ -98,71 +99,55 @@ export function SessionTimeoutManager({
       return;
     }
 
-    // Primera vez que entra con sesión activa
+    const canal =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel(CANAL_ACTIVIDAD)
+        : null;
+    canal?.addEventListener("message", reiniciar);
+
     startTimers();
 
     const handleActivity = () => {
-      if (!isAuthenticated) return;
-      lastActivityRef.current = Date.now();
+      reiniciar();
+      const ahora = Date.now();
 
-      if (Date.now() - lastKeepAliveRef.current > KEEPALIVE_MS) {
-        lastKeepAliveRef.current = Date.now();
+      if (canal && ahora - lastBroadcastRef.current > AVISO_ACTIVIDAD_MS) {
+        lastBroadcastRef.current = ahora;
+        canal.postMessage("actividad");
+      }
+
+      if (ahora - lastKeepAliveRef.current > KEEPALIVE_MS) {
+        lastKeepAliveRef.current = ahora;
         http.get("/auth/me").catch((err) => {
-          if (isHttpError(err) && err.response?.status === 401) logout();
+          if (isHttpError(err) && err.response?.status === 401) void logout();
         });
       }
-      setShowWarning(false);
-      setSecondsLeft(0);
-      clearTimers();
-      startTimers();
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        handleActivity();
-      }
+      if (document.visibilityState === "visible") handleActivity();
     };
 
-    const events = [
-      "mousemove",
-      "mousedown",
-      "keydown",
-      "scroll",
-      "touchstart",
-    ] as const;
-
-    events.forEach((event) =>
+    EVENTOS_ACTIVIDAD.forEach((event) =>
       window.addEventListener(event, handleActivity),
     );
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibilityChange,
-    );
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      events.forEach((event) =>
+      EVENTOS_ACTIVIDAD.forEach((event) =>
         window.removeEventListener(event, handleActivity),
       );
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibilityChange,
-      );
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      canal?.close();
       clearTimers();
     };
-  }, [isAuthenticated, logout]);
-
-  const handleStayConnected = () => {
-    setShowWarning(false);
-    setSecondsLeft(0);
-    clearTimers();
-    startTimers();
-  };
+  }, [isAuthenticated, logout, reiniciar, startTimers, clearTimers]);
 
   const handleLogoutNow = () => {
     setShowWarning(false);
     setSecondsLeft(0);
     clearTimers();
-    logout();
+    void logout();
   };
 
   const progressPercent =
@@ -182,8 +167,13 @@ export function SessionTimeoutManager({
 
       {showWarning && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-            <h2 className="text-base font-semibold text-slate-900">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="aviso-inactividad-titulo"
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <h2 id="aviso-inactividad-titulo" className="text-base font-semibold text-slate-900">
               ¿Sigues ahí?
             </h2>
             <p className="mt-2 text-sm text-slate-600">
@@ -212,7 +202,7 @@ export function SessionTimeoutManager({
               </button>
               <button
                 type="button"
-                onClick={handleStayConnected}
+                onClick={reiniciar}
                 className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-rose-700"
               >
                 Seguir conectado

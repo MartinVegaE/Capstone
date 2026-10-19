@@ -74,6 +74,22 @@ describe("Ingresos y PPP", () => {
     assert.equal(Number(p.ppp), 1750);
   });
 
+  it("acepta los alias GUIA y NC del formulario como tipo de documento", async () => {
+    await ingreso([{ sku: "EXT-1", cantidad: 1, costoUnitario: 1750 }], { tipoDocumento: "GUIA", numeroDocumento: "G-1" }).expect(201);
+    const ing = await prisma.ingreso.findFirst({ where: { numeroDocumento: "G-1" } });
+    assert.equal(ing.tipoDocumento, "GUIA_DESPACHO");
+    await ingreso([{ sku: "EXT-1", cantidad: 1, costoUnitario: 1 }], { tipoDocumento: "INVENTADO" }).expect(400);
+    // Deja el stock como estaba para los tests siguientes
+    await agente.patch(`/productos/${(await producto("EXT-1")).id}`).send({ stock: 40, motivo: "Ajuste de test" }).expect(200);
+  });
+
+  it("GET /productos busca por SKU o nombre con ?q=", async () => {
+    const res = await agente.get("/productos").query({ q: "rocia" }).expect(200);
+    assert.deepEqual(res.body.map((p) => p.sku), ["EXT-1"]);
+    const todos = await agente.get("/productos").expect(200);
+    assert.ok(todos.body.length >= 1);
+  });
+
   it("acepta costos con 2 decimales", async () => {
     await ingreso([{ sku: "EXT-D", nombre: "Codo", categoriaCodigo: "EXT", cantidad: 1, costoUnitario: 19.99 }]).expect(201);
     assert.equal(Number((await producto("EXT-D")).ppp), 19.99);

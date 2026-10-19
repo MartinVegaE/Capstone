@@ -35,3 +35,9 @@ export function useAuth(): AuthContextValue {
   }
   return ctx;
 }
+
+// true si el usuario puede crear, editar o eliminar (para mostrar u ocultar acciones)
+export function usePuedeEscribir(): boolean {
+  const { user } = useAuth();
+  return !!user && ROLES_ESCRITURA.includes(user.role);
+}

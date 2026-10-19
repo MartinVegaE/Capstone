@@ -12,18 +12,33 @@ router.param("id", validarIdParam);
 /* =========================
    Productos
    ========================= */
-// LISTAR productos
-router.get("/productos", async (_req, res) => {
+// LISTAR productos. Con ?q= busca por SKU, nombre o código de barras (?limit= tope)
+router.get("/productos", async (req, res) => {
   try {
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 0, 0), 200);
+
     const list = await prisma.producto.findMany({
+      where: q
+        ? {
+            OR: [
+              { sku: { contains: q, mode: "insensitive" } },
+              { nombre: { contains: q, mode: "insensitive" } },
+              { codigoBarras: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
       orderBy: { id: "asc" },
+      take: limit || undefined,
       include: {
         proveedor: {
           select: { id: true, nombre: true, rut: true },
         },
+        categoria: { select: { codigo: true } },
       },
     });
-    res.json(list);
+    // categoriaCodigo plano: el frontend usa "categoria" como texto, no como objeto
+    res.json(list.map(({ categoria, ...p }) => ({ ...p, categoriaCodigo: categoria?.codigo ?? null })));
   } catch (e) {
     responderError(res, e, "GET /productos");
   }

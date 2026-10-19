@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { http, getHttpErrorMessage, SESION_EXPIRADA } from "../lib/http";
 import { queryClient } from "./queryClient";
 import { AuthContext, type User } from "./auth";
@@ -30,10 +30,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SESION_EXPIRADA, limpiarSesion);
   }, [limpiarSesion]);
 
+  // Las demás pestañas se enteran al instante de un login o logout
+  const canalRef = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const canal = new BroadcastChannel("fs-sesion");
+    canalRef.current = canal;
+    canal.onmessage = (e: MessageEvent) => {
+      if (e.data === "logout") {
+        limpiarSesion();
+      } else if (e.data === "login") {
+        http
+          .get<{ user: User }>("/auth/me")
+          .then((res) => setUser(res.data.user))
+          .catch(() => setUser(null));
+      }
+    };
+    return () => {
+      canal.close();
+      canalRef.current = null;
+    };
+  }, [limpiarSesion]);
+
   const login = useCallback(async (email: string, password: string) => {
     try {
       const res = await http.post<{ user: User }>("/auth/login", { email, password });
       setUser(res.data.user);
+      canalRef.current?.postMessage("login");
     } catch (err) {
       throw new Error(getHttpErrorMessage(err));
     }
@@ -44,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await http.post("/auth/logout");
     } finally {
       limpiarSesion();
+      canalRef.current?.postMessage("logout");
     }
   }, [limpiarSesion]);
 

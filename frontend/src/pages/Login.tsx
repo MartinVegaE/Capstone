@@ -20,12 +20,8 @@ export default function LoginPage() {
       await login(email, password);
       // No redirigimos manualmente: App.tsx se re-renderiza
       // y mostrará el panel en vez del login.
-    } catch (err: any) {
-      const msg =
-        err?.message && typeof err.message === "string"
-          ? err.message
-          : "Error interno al iniciar sesión";
-      setError(msg);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error interno al iniciar sesión");
     } finally {
       setSubmitting(false);
     }

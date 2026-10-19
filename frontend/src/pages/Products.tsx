@@ -8,7 +8,8 @@ import {
 } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { http } from "../lib/http";
+import { http, getHttpErrorMessage } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 import { API_URL } from "../lib/config";
 import { useCategorias } from "../api/catalogs";
 
@@ -108,7 +109,8 @@ function buildInitialSku(categoriaCodigo: string): string {
 }
 
 function getCategoriaLabelFromProducto(p: Producto): string {
-  const raw = (p.categoria ?? p.categoriaNombre ?? "").trim();
+  // String(): tolera que la API envíe otro tipo en "categoria"
+  const raw = String(p.categoria ?? p.categoriaNombre ?? "").trim();
 
   if (raw) {
     const lower = raw.toLowerCase();
@@ -171,6 +173,7 @@ const emptyForm: ProductFormState = {
 
 export default function ProductsPage() {
   const queryClient = useQueryClient();
+  const puedeEscribir = usePuedeEscribir();
 
   const [search, setSearch] = useState("");
   const [isOpen, setIsOpen] = useState(false);
@@ -454,7 +457,7 @@ export default function ProductsPage() {
 
     setSaving(true);
     try {
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         sku: form.sku.trim(),
         nombre: form.nombre.trim(),
         categoria: categoriaLabel,
@@ -480,12 +483,8 @@ export default function ProductsPage() {
         queryKey: ["productos"],
       });
       closePanel();
-    } catch (err: any) {
-      console.error("Error guardando producto:", err);
-      alert(
-        err?.response?.data?.error ??
-          "Error guardando el producto. Revisa la consola."
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -505,14 +504,8 @@ export default function ProductsPage() {
     try {
       await http.delete(`/productos/${prod.id}`);
       await queryClient.invalidateQueries({ queryKey: ["productos"] });
-    } catch (err: any) {
-      console.error("Error eliminando producto:", err);
-
-      const msg =
-        err?.response?.data?.message ??
-        "No se pudo eliminar el producto. Puede que tenga ingresos o movimientos asociados.";
-
-      alert(msg);
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setDeletingId(null);
     }
@@ -587,12 +580,8 @@ export default function ProductsPage() {
       await queryClient.invalidateQueries({
         queryKey: ["subcategorias"],
       });
-    } catch (err: any) {
-      console.error("Error creando/actualizando subcategoría:", err);
-      setSubcatError(
-        err?.response?.data?.error ??
-          "Error creando/actualizando la subcategoría. Revisa la consola."
-      );
+    } catch (err) {
+      setSubcatError(getHttpErrorMessage(err));
     } finally {
       setSavingSubcat(false);
     }
@@ -614,12 +603,8 @@ export default function ProductsPage() {
       await queryClient.invalidateQueries({
         queryKey: ["subcategorias"],
       });
-    } catch (err: any) {
-      console.error("Error eliminando subcategoría:", err);
-      alert(
-        err?.response?.data?.error ??
-          "Error eliminando la subcategoría. Revisa la consola."
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     }
   }
 
@@ -630,7 +615,7 @@ export default function ProductsPage() {
     return (
       <div className="text-sm text-red-600">
         Error cargando productos:{" "}
-        {String((errorProductos as any).message)}
+        {getHttpErrorMessage(errorProductos)}
       </div>
     );
   }
@@ -668,22 +653,26 @@ export default function ProductsPage() {
               <span>📊</span>
               <span>PPP histórico (CSV)</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setIsSubcatOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-            >
-              <span>⚙️</span>
-              <span>Gestionar subcategorías</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-600"
-            >
-              <span>＋</span>
-              <span>Nuevo producto</span>
-            </button>
+            {puedeEscribir && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsSubcatOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+                >
+                  <span>⚙️</span>
+                  <span>Gestionar subcategorías</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-600"
+                >
+                  <span>＋</span>
+                  <span>Nuevo producto</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -857,7 +846,7 @@ export default function ProductsPage() {
                         {p.stockMinimo ?? 0}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right text-sm">
-                        <div className="flex justify-end gap-2">
+                        <div className={`justify-end gap-2 ${puedeEscribir ? "flex" : "hidden"}`}>
                           <button
                             type="button"
                             onClick={() => openEdit(p)}

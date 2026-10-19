@@ -6,6 +6,8 @@ const { bloquearProductos, registrarEntradaCompra } = require("./stockService");
 
 const MAX_ITEMS = 200;
 const MAX_COSTO = 9_999_999_999.99; // Decimal(12, 2)
+// Alias que enviaban versiones anteriores del formulario
+const ALIAS_DOCUMENTO = { GUIA: "GUIA_DESPACHO", NC: "NOTA_CREDITO" };
 
 function texto(valor, max) {
   if (valor === undefined || valor === null) return null;
@@ -87,10 +89,11 @@ function validarIngreso(payload) {
 
   let tipoDocumento = TipoDocumento.GUIA_DESPACHO;
   if (payload.tipoDocumento) {
-    if (!Object.values(TipoDocumento).includes(payload.tipoDocumento)) {
+    const tipo = ALIAS_DOCUMENTO[payload.tipoDocumento] ?? payload.tipoDocumento;
+    if (!Object.values(TipoDocumento).includes(tipo)) {
       throw new ErrorNegocio(400, "Tipo de documento inválido.");
     }
-    tipoDocumento = payload.tipoDocumento;
+    tipoDocumento = tipo;
   }
 
   const bodegaId =

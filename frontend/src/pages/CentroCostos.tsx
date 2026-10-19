@@ -11,7 +11,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { http } from "../lib/http";
+import { http, getHttpErrorMessage } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 import { API_URL } from "../lib/config";
 
 /* =========================
@@ -65,6 +66,7 @@ function formatDateShort(iso?: string | null): string {
 
 export default function CentroCostosPage() {
   const queryClient = useQueryClient();
+  const puedeEscribir = usePuedeEscribir();
 
   const [search, setSearch] = useState("");
   const [soloActivos, setSoloActivos] = useState(true);
@@ -118,15 +120,8 @@ export default function CentroCostosPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["proyectos"] });
     },
-    onError: (err: any) => {
-      console.error(
-        "[PUT /proyectos/:id] Error al togglear activo:",
-        err,
-      );
-      alert(
-        err?.response?.data?.error ??
-          "Error al cambiar el estado del centro de costo.",
-      );
+    onError: (err) => {
+      alert(getHttpErrorMessage(err));
     },
   });
 
@@ -216,15 +211,8 @@ export default function CentroCostosPage() {
         queryKey: ["proyectos"],
       });
       closePanel();
-    } catch (err: any) {
-      console.error(
-        "Error guardando proyecto/centro de costo:",
-        err,
-      );
-      alert(
-        err?.response?.data?.error ??
-          "Error guardando el centro de costo. Revisa la consola.",
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -247,15 +235,8 @@ export default function CentroCostosPage() {
       await queryClient.invalidateQueries({
         queryKey: ["proyectos"],
       });
-    } catch (err: any) {
-      console.error(
-        "Error eliminando proyecto/centro de costo:",
-        err,
-      );
-      alert(
-        err?.response?.data?.error ??
-          "Error eliminando el centro de costo. Revisa la consola.",
-      );
+    } catch (err) {
+      alert(getHttpErrorMessage(err));
     } finally {
       setDeletingId(null);
     }
@@ -280,7 +261,7 @@ export default function CentroCostosPage() {
     return (
       <div className="text-sm text-red-600">
         Error cargando centros de costo:{" "}
-        {String((error as any).message)}
+        {getHttpErrorMessage(error)}
       </div>
     );
   }
@@ -310,14 +291,16 @@ export default function CentroCostosPage() {
               <span>Exportar CSV</span>
             </button>
 
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
-            >
-              <span>＋</span>
-              <span>Nuevo centro de costo</span>
-            </button>
+            {puedeEscribir && (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+              >
+                <span>＋</span>
+                <span>Nuevo centro de costo</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -433,7 +416,7 @@ export default function CentroCostosPage() {
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2">
+                <div className={`mt-4 items-center justify-between gap-2 ${puedeEscribir ? "flex" : "hidden"}`}>
                   <button
                     type="button"
                     onClick={() => openEdit(p)}

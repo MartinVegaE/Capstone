@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCategorias } from "../api/catalogs";
-import { API_URL, apiUrl } from "../lib/config";
+import { http, getHttpErrorMessage } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 
 /* =========================
    Tipos
@@ -17,7 +18,8 @@ type IngresoItemFromApi = {
 type IngresoFromApi = {
   id: number;
   proveedor: string;
-  documento: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
   observacion: string;
   fecha: string; // ISO
   estado: string;
@@ -42,6 +44,18 @@ type Bodega = {
   id: number;
   nombre: string;
   codigo: string | null;
+  esPrincipal?: boolean;
+};
+
+// Producto tal como lo devuelve GET /productos
+type ProductoApi = {
+  id: number;
+  sku: string;
+  nombre: string;
+  categoriaCodigo?: CategoriaCodigo;
+  categoria?: { codigo: CategoriaCodigo } | null;
+  subcategoriaId?: number | null;
+  subcategoria?: { id: number } | null;
 };
 
 type CategoriaCodigo = "EXT" | "DET" | "ACF" | "FUN";
@@ -93,10 +107,11 @@ const CATEGORIAS_STATIC: { value: CategoriaCodigo; label: string }[] = [
   { value: "FUN", label: "FUN · Fungibles" },
 ];
 
+// Valores del enum TipoDocumento del backend
 const TIPO_DOC_OPCIONES: { value: string; label: string }[] = [
   { value: "FACTURA", label: "Factura" },
-  { value: "GUIA", label: "Guía de despacho" },
-  { value: "NC", label: "Nota de crédito" },
+  { value: "GUIA_DESPACHO", label: "Guía de despacho" },
+  { value: "NOTA_CREDITO", label: "Nota de crédito" },
 ];
 
 /* =========================
@@ -128,24 +143,15 @@ function money(n: number) {
 }
 
 async function buscarProductos(term: string): Promise<ProductoBusqueda[]> {
-  const params: Record<string, string> = { page: "1", pageSize: "20" };
-  if (term.trim()) {
-    params.q = term.trim();
-  }
-  const res = await fetch(apiUrl("/productos", params));
-  if (!res.ok) {
-    throw new Error("Error buscando productos");
-  }
-  const json = await res.json();
-  const list = Array.isArray(json) ? json : json.data ?? [];
+  const { data } = await http.get<ProductoApi[]>("/productos", {
+    params: { q: term.trim() || undefined, limit: 20 },
+  });
 
-  return (list as any[]).map((p) => ({
+  return data.map((p) => ({
     id: p.id,
     sku: p.sku,
     nombre: p.nombre,
-    categoriaCodigo:
-      (p.categoriaCodigo as CategoriaCodigo | undefined) ??
-      (p.categoria?.codigo as CategoriaCodigo | undefined),
+    categoriaCodigo: p.categoriaCodigo ?? p.categoria?.codigo,
     subcategoriaId: p.subcategoriaId ?? p.subcategoria?.id ?? null,
   }));
 }
@@ -155,39 +161,27 @@ async function buscarProductos(term: string): Promise<ProductoBusqueda[]> {
    ========================= */
 
 async function fetchIngresos(): Promise<IngresosResponse> {
-  const res = await fetch(apiUrl("/ingresos", { page: "1", pageSize: "20" }));
-  if (!res.ok) {
-    throw new Error("Error cargando ingresos");
-  }
-  return res.json();
+  const { data } = await http.get<IngresosResponse>("/ingresos", {
+    params: { page: 1, pageSize: 20 },
+  });
+  return data;
 }
 
 async function fetchProveedores(search: string): Promise<Proveedor[]> {
-  const params: Record<string, string> = { incluirInactivos: "0" };
-  if (search.trim()) {
-    params.q = search.trim();
-  }
-  const res = await fetch(apiUrl("/proveedores", params));
-  if (!res.ok) throw new Error("Error cargando proveedores");
-  return res.json();
+  const { data } = await http.get<Proveedor[]>("/proveedores", {
+    params: { incluirInactivos: 0, q: search.trim() || undefined },
+  });
+  return data;
 }
 
 async function fetchBodegaPrincipal(): Promise<Bodega | null> {
-  const res = await fetch(`${API_URL}/bodegas`);
-  if (!res.ok) throw new Error("Error cargando bodegas");
-  const bodegas: Bodega[] = await res.json();
-  const principal =
-    bodegas.find((b) => b.codigo === "BODEGA_INICIAL") ||
-    bodegas.find((b) => (b as any).esPrincipal) ||
-    bodegas[0] ||
-    null;
-  return principal;
+  const { data: bodegas } = await http.get<Bodega[]>("/bodegas");
+  return bodegas.find((b) => b.esPrincipal) ?? bodegas[0] ?? null;
 }
 
 async function fetchSubcategorias(): Promise<Subcategoria[]> {
-  const res = await fetch(`${API_URL}/subcategorias`);
-  if (!res.ok) throw new Error("Error cargando subcategorías");
-  return res.json();
+  const { data } = await http.get<Subcategoria[]>("/subcategorias");
+  return data;
 }
 
 /* =========================
@@ -196,6 +190,7 @@ async function fetchSubcategorias(): Promise<Subcategoria[]> {
 
 export default function IngresosPage() {
   const queryClient = useQueryClient();
+  const puedeEscribir = usePuedeEscribir();
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
 
   // Listado de ingresos
@@ -219,8 +214,8 @@ export default function IngresosPage() {
 
   const categoriasByCodigo = useMemo(() => {
     const map: Record<string, Categoria> = {};
-    (categorias ?? []).forEach((c: any) => {
-      map[c.codigo as string] = c as Categoria;
+    (categorias ?? []).forEach((c) => {
+      map[c.codigo] = { ...c, codigo: c.codigo as CategoriaCodigo };
     });
     return map;
   }, [categorias]);
@@ -236,7 +231,7 @@ export default function IngresosPage() {
 
   const categoriaOptions = useMemo(
     () =>
-      (categorias ?? []).map((c: any) => ({
+      (categorias ?? []).map((c) => ({
         value: c.codigo as CategoriaCodigo,
         label: `${c.codigo} · ${c.nombre}`,
       })),
@@ -342,20 +337,12 @@ export default function IngresosPage() {
         })),
       };
 
-      const res = await fetch(`${API_URL}/ingresos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || (json as any).ok === false) {
-        throw new Error(
-          (json as any).error || "Error creando ingreso de compra"
-        );
+      try {
+        const { data } = await http.post("/ingresos", payload);
+        return data;
+      } catch (err) {
+        throw new Error(getHttpErrorMessage(err));
       }
-
-      return json;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ingresos"] });
@@ -534,8 +521,7 @@ export default function IngresosPage() {
             : it
         )
       );
-    } catch (err: any) {
-      console.error("Error buscando productos:", err);
+    } catch (err) {
       setItems((prev) =>
         prev.map((it) =>
           it.id === id
@@ -543,9 +529,7 @@ export default function IngresosPage() {
                 ...it,
                 searchLoading: false,
                 searchResults: [],
-                searchError:
-                  err?.message ??
-                  "Error buscando productos. Revisa la consola.",
+                searchError: getHttpErrorMessage(err),
               }
             : it
         )
@@ -607,16 +591,18 @@ export default function IngresosPage() {
             los productos.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            resetForm();
-            setNuevoAbierto(true);
-          }}
-          className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
-        >
-          + Nuevo ingreso
-        </button>
+        {puedeEscribir && (
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setNuevoAbierto(true);
+            }}
+            className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+          >
+            + Nuevo ingreso
+          </button>
+        )}
       </div>
 
       {/* Tabla de ingresos */}
@@ -691,7 +677,7 @@ export default function IngresosPage() {
                       )}
                     </td>
                     <td className="px-4 py-2 text-slate-700">
-                      {ing.documento || "—"}
+                      {ing.numeroDocumento || "—"}
                     </td>
                     <td className="px-4 py-2 text-xs text-slate-600">
                       {resumenItems}

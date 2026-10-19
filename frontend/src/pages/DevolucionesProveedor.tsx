@@ -13,6 +13,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { http } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 
 /* ========= Tipos DTO que vienen del backend ========= */
 
@@ -112,36 +113,17 @@ async function fetchDevolucionesProveedor(params: {
   return res.data;
 }
 
-// Igual lógica que Movements.tsx: toleramos varias formas de respuesta
+// GET /productos devuelve el catálogo completo como arreglo
 async function fetchProductosCombo(): Promise<ProductoCombo[]> {
-  const res = await http.get("/productos", {
-    params: {
-      page: 1,
-      pageSize: 500,
-    },
-  });
+  const { data } = await http.get<
+    { id: number; sku: string; nombre: string; codigoBarras: string | null }[]
+  >("/productos");
 
-  const body: any = res.data;
-  console.log("Respuesta /productos (combo devoluciones):", body);
-
-  let productos: any[] = [];
-
-  if (Array.isArray(body)) {
-    productos = body;
-  } else if (Array.isArray(body.data)) {
-    productos = body.data;
-  } else if (Array.isArray(body.productos)) {
-    productos = body.productos;
-  } else {
-    productos = [];
-  }
-
-  return productos.map((p) => ({
+  return data.map((p) => ({
     id: p.id,
     sku: p.sku ?? "",
     nombre: p.nombre ?? "",
-    codigoBarras:
-      p.codigoBarras ?? p.codigo_barra ?? p.codigo ?? null,
+    codigoBarras: p.codigoBarras ?? null,
   }));
 }
 
@@ -167,6 +149,7 @@ type NewDevolucionPayload = {
 
 export default function DevolucionesProveedorPage() {
   const queryClient = useQueryClient();
+  const puedeEscribir = usePuedeEscribir();
 
   /* --- Listado / filtros --- */
   const [search, setSearch] = useState("");
@@ -236,7 +219,7 @@ export default function DevolucionesProveedorPage() {
     enabled: isOpen,
   });
 
-  const proveedores = proveedoresData ?? [];
+  const proveedores = useMemo(() => proveedoresData ?? [], [proveedoresData]);
 
   const proveedoresFiltrados = useMemo(() => {
     const term = proveedorSearch.trim().toLowerCase();
@@ -411,13 +394,15 @@ export default function DevolucionesProveedorPage() {
               stock y el costo promedio se ajustan automáticamente.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openForm}
-            className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700"
-          >
-            + Nueva devolución
-          </button>
+          {puedeEscribir && (
+            <button
+              type="button"
+              onClick={openForm}
+              className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700"
+            >
+              + Nueva devolución
+            </button>
+          )}
         </header>
 
         {/* Filtros rápidos */}

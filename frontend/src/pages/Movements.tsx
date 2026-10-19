@@ -11,7 +11,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { http } from "../lib/http";
+import { http, getHttpErrorMessage } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 
 /* =========================
    Tipos
@@ -45,14 +46,12 @@ type Proyecto = {
   nombre: string;
 };
 
-// Lo que venga del backend al llamar /productos
+// Producto tal como lo devuelve GET /productos
 type ProductoBackend = {
   id: number;
   sku?: string | null;
   nombre?: string | null;
   codigoBarras?: string | null;
-  codigo_barra?: string | null;
-  codigo?: string | null;
 };
 
 // Lo que usamos en el combo del formulario
@@ -61,11 +60,6 @@ type ProductoCombo = {
   sku: string;
   nombre: string;
   codigoBarras?: string | null;
-};
-
-type ProductosListResponseShape1 = {
-  data: ProductoBackend[];
-  total: number;
 };
 
 type ItemDraft = {
@@ -172,45 +166,15 @@ async function fetchProyectosAll(): Promise<Proyecto[]> {
 
 // Productos para combo de egreso (SKU/nombre/código barras)
 async function fetchProductosCombo(): Promise<ProductoCombo[]> {
-  const res = await http.get("/productos", {
-    params: {
-      page: 1,
-      pageSize: 500,
-    },
-  });
+  // GET /productos devuelve el catálogo completo como arreglo
+  const { data: productosRaw } = await http.get<ProductoBackend[]>("/productos");
 
-  const body: any = res.data;
-  console.log("Respuesta /productos (combo movimientos):", body);
-
-  let productosRaw: ProductoBackend[] = [];
-
-  // Soportamos varias formas típicas:
-  if (Array.isArray(body)) {
-    // Caso: el backend devuelve directamente [ { ...producto }, ... ]
-    productosRaw = body as ProductoBackend[];
-  } else if (Array.isArray(body.data)) {
-    // Caso: { data: [ ... ], total: n }
-    productosRaw = (body as ProductosListResponseShape1).data;
-  } else if (Array.isArray(body.productos)) {
-    // Caso: { productos: [ ... ], total: n }
-    productosRaw = body.productos as ProductoBackend[];
-  } else {
-    productosRaw = [];
-  }
-
-  // Normalizamos
   const productos: ProductoCombo[] = productosRaw.map((p) => ({
     id: p.id,
     sku: p.sku ?? "",
     nombre: p.nombre ?? "",
-    codigoBarras:
-      p.codigoBarras ?? p.codigo_barra ?? p.codigo ?? null,
+    codigoBarras: p.codigoBarras ?? null,
   }));
-
-  console.log(
-    "Productos normalizados para combo movimientos:",
-    productos
-  );
 
   return productos;
 }
@@ -221,6 +185,7 @@ async function fetchProductosCombo(): Promise<ProductoCombo[]> {
 
 export default function MovementsPage() {
   const queryClient = useQueryClient();
+  const puedeEscribir = usePuedeEscribir();
 
   // Listado
   const [search, setSearch] = useState("");
@@ -261,7 +226,7 @@ export default function MovementsPage() {
     queryFn: () => fetchMovimientos(tipoFiltro),
   });
 
-  const movimientos = movimientosData?.data ?? [];
+  const movimientos = useMemo(() => movimientosData?.data ?? [], [movimientosData]);
 
   const filteredMovimientos = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -297,7 +262,7 @@ export default function MovementsPage() {
     enabled: isOpen,
   });
 
-  const proyectos = proyectosData ?? [];
+  const proyectos = useMemo(() => proyectosData ?? [], [proyectosData]);
 
   const proyectosFiltrados = useMemo(() => {
     const term = proyectoSearch.trim().toLowerCase();
@@ -482,7 +447,7 @@ export default function MovementsPage() {
               el PPP vigente y la trazabilidad por proyecto.
             </p>
           </div>
-          <div className="flex flex-col gap-2 sm:items-end">
+          <div className={`flex-col gap-2 sm:items-end ${puedeEscribir ? "flex" : "hidden"}`}>
             <button
               type="button"
               onClick={() => openForm("SALIDA")}
@@ -1040,32 +1005,11 @@ export default function MovementsPage() {
 
                       {crearMovimientoMutation.isError &&
                         (() => {
-                          const err: any =
-                            crearMovimientoMutation.error;
-                          const status =
-                            err?.response?.status;
-                          const serverError =
-                            err?.response?.data?.error;
-
-                          // Log técnico para ti (DevTools)
-                          console.error(
-                            "Error al registrar movimiento:",
-                            err
+                          // El servidor explica la causa (stock insuficiente, proyecto
+                          // inactivo, cantidad a retornar mayor a lo enviado, ...)
+                          const msg = getHttpErrorMessage(
+                            crearMovimientoMutation.error
                           );
-
-                          let msg =
-                            "Error al registrar el movimiento.";
-                          if (
-                            status === 400 &&
-                            typeof serverError === "string"
-                          ) {
-                            // Errores de validación comprensibles (stock, datos, etc.)
-                            msg = serverError;
-                          } else if (status >= 500) {
-                            // Errores internos (bugs)
-                            msg =
-                              "Ocurrió un error interno al registrar el movimiento. Intenta nuevamente o avisa al administrador.";
-                          }
 
                           return (
                             <div className="text-sm text-red-600">

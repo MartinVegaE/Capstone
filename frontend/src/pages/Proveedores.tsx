@@ -1,6 +1,7 @@
 // src/pages/Proveedores.tsx
 import React, { useEffect, useMemo, useState } from "react";
-import { API_URL } from "../lib/config";
+import { http, getHttpErrorMessage } from "../lib/http";
+import { usePuedeEscribir } from "../app/auth";
 
 interface Proveedor {
   id: number;
@@ -31,6 +32,7 @@ const emptyForm: ProveedorForm = {
 };
 
 const ProveedoresPage: React.FC = () => {
+  const puedeEscribir = usePuedeEscribir();
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -50,10 +52,9 @@ const ProveedoresPage: React.FC = () => {
   async function loadProveedores() {
     try {
       setLoading(true);
-      const qs = mostrarInactivos ? "?incluirInactivos=1" : "";
-      const resp = await fetch(`${API_URL}/proveedores${qs}`);
-      if (!resp.ok) throw new Error("Error cargando proveedores");
-      const data: Proveedor[] = await resp.json();
+      const { data } = await http.get<Proveedor[]>("/proveedores", {
+        params: mostrarInactivos ? { incluirInactivos: 1 } : undefined,
+      });
       setProveedores(data);
     } catch (e) {
       console.error("Error /proveedores:", e);
@@ -137,12 +138,13 @@ const ProveedoresPage: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
 
+    // null (y no undefined) para que al editar se pueda vaciar un campo
     const payload = {
       nombre: form.nombre.trim(),
-      rut: form.rut.trim() || undefined,
-      email: form.email.trim() || undefined,
-      telefono: form.telefono.trim() || undefined,
-      direccion: form.direccion.trim() || undefined,
+      rut: form.rut.trim() || null,
+      email: form.email.trim() || null,
+      telefono: form.telefono.trim() || null,
+      direccion: form.direccion.trim() || null,
       activo: form.activo,
     };
 
@@ -153,34 +155,15 @@ const ProveedoresPage: React.FC = () => {
 
     try {
       setSaving(true);
-
-      let url = `${API_URL}/proveedores`;
-      let method: "POST" | "PUT" = "POST";
-
       if (editingId != null) {
-        url = `${API_URL}/proveedores/${editingId}`;
-        method = "PUT";
+        await http.put(`/proveedores/${editingId}`, payload);
+      } else {
+        await http.post("/proveedores", payload);
       }
-
-      const resp = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const json = await resp.json().catch(() => ({}));
-
-      if (!resp.ok || (json as any).error) {
-        throw new Error(
-          (json as any).error || "Error al guardar proveedor."
-        );
-      }
-
       await loadProveedores();
       closeForm();
-    } catch (e: any) {
-      console.error("Error guardando proveedor:", e);
-      setErrorMsg(e?.message || "Error al guardar proveedor.");
+    } catch (e) {
+      setErrorMsg(getHttpErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -194,43 +177,19 @@ const ProveedoresPage: React.FC = () => {
     if (!window.confirm(`¿Desactivar proveedor "${p.nombre}"?`)) return;
 
     try {
-      const resp = await fetch(
-        `${API_URL}/proveedores/${p.id}`,
-        { method: "DELETE" }
-      );
-      const json = await resp.json().catch(() => ({}));
-      if (!resp.ok || (json as any).error) {
-        throw new Error(
-          (json as any).error || "Error al desactivar proveedor."
-        );
-      }
+      await http.delete(`/proveedores/${p.id}`);
       await loadProveedores();
     } catch (e) {
-      console.error("Error desactivando proveedor:", e);
-      alert("No se pudo desactivar el proveedor.");
+      alert(`No se pudo desactivar el proveedor: ${getHttpErrorMessage(e)}`);
     }
   }
 
   async function reactivarProveedor(p: Proveedor) {
     try {
-      const resp = await fetch(
-        `${API_URL}/proveedores/${p.id}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ activo: true }),
-        }
-      );
-      const json = await resp.json().catch(() => ({}));
-      if (!resp.ok || (json as any).error) {
-        throw new Error(
-          (json as any).error || "Error al reactivar proveedor."
-        );
-      }
+      await http.put(`/proveedores/${p.id}`, { activo: true });
       await loadProveedores();
     } catch (e) {
-      console.error("Error reactivando proveedor:", e);
-      alert("No se pudo reactivar el proveedor.");
+      alert(`No se pudo reactivar el proveedor: ${getHttpErrorMessage(e)}`);
     }
   }
 
@@ -254,13 +213,15 @@ const ProveedoresPage: React.FC = () => {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={openNewForm}
-            className="inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
-          >
-            + Nuevo proveedor
-          </button>
+          {puedeEscribir && (
+            <button
+              type="button"
+              onClick={openNewForm}
+              className="inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
+            >
+              + Nuevo proveedor
+            </button>
+          )}
         </div>
 
         {/* Filtros y búsqueda */}
@@ -342,7 +303,7 @@ const ProveedoresPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-2 py-2 text-right text-xs">
-                        <div className="inline-flex items-center gap-2">
+                        <div className={`${puedeEscribir ? "inline-flex" : "hidden"} items-center gap-2`}>
                           <button
                             type="button"
                             onClick={() => openEditForm(p)}

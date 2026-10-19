@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { ROLE_LABELS, useAuth } from "../../app/auth";
 import { SessionTimeoutManager } from "../session/SessionTimeoutManager";
 import { CambiarPasswordDialog } from "../session/CambiarPasswordDialog";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 import fpLogo from "../../assets/fp-icon.png";
 
@@ -15,6 +16,7 @@ export default function AppShell({ children }: AppShellProps) {
   const { user, logout } = useAuth();
   const [flowsOpen, setFlowsOpen] = useState(true);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const { pathname } = useLocation();
 
   const baseLink =
     "group flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
@@ -237,7 +239,7 @@ export default function AppShell({ children }: AppShellProps) {
           <main className="flex-1 px-4 py-4 md:px-6 md:py-6">
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
               <div className="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm md:p-6">
-                {children}
+                <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
               </div>
             </div>
           </main>
