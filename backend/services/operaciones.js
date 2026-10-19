@@ -19,6 +19,11 @@ async function resolveProyecto(tx, proyectoIdRaw, { exigirActivo = false } = {})
 }
 
 
+/**
+ * Valida los ítems de una salida, retorno o devolución y agrupa los repetidos.
+ * Cada ítem identifica el producto por productoId o por sku.
+ * Devuelve [{ producto, cantidad }] con los productos ya bloqueados en la transacción.
+ */
 async function itemsConProductos(tx, items) {
   if (!Array.isArray(items) || items.length === 0) {
     throw new ErrorNegocio(400, "Debes incluir al menos un ítem.");

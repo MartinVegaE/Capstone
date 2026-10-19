@@ -105,10 +105,13 @@ Para empezar de cero: `docker compose down -v` y vuelve a migrar.
 
 ```
 backend/
-  index.js            API (rutas Express)
+  index.js            Arranque (y cierre ordenado ante SIGTERM)
+  app.js              Middlewares, sesión, permisos y montaje de rutas
+  routes/             Un módulo por recurso (productos, ingresos, proyectos, ...)
+  services/           Lógica de stock, PPP y operaciones
+  lib/                Validación (zod), CSV y utilidades
   auth.js             Sesión (JWT en cookie) y permisos por rol
   config.js           Variables de entorno validadas al arrancar
-  services/           Lógica de stock y PPP
   tests/              Tests de integración
   prisma/             schema.prisma, migraciones y seed
   scripts/            Importación desde SQLite

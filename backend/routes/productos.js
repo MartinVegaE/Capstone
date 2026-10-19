@@ -4,7 +4,10 @@ const prisma = require("../db");
 const { registrarAjuste } = require("../services/stockService");
 const { responderError } = require("../errores");
 
+const { validarIdParam } = require("../lib/util");
+
 const router = express.Router();
+router.param("id", validarIdParam);
 
 /* =========================
    Productos
@@ -22,8 +25,7 @@ router.get("/productos", async (_req, res) => {
     });
     res.json(list);
   } catch (e) {
-    console.error("[GET /productos] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /productos");
   }
 });
 
@@ -31,7 +33,6 @@ router.get("/productos", async (_req, res) => {
 // CREAR producto
 router.post("/productos", async (req, res) => {
   try {
-    console.log("[POST /productos] body:", req.body);
 
     const {
       sku,
@@ -163,7 +164,7 @@ router.post("/productos", async (req, res) => {
 // OBTENER 1 producto
 router.get("/productos/:id", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isFinite(id)) {
+  if (!(Number.isInteger(id) && id > 0)) {
     return res.status(400).json({ error: "id inválido" });
   }
 
@@ -174,19 +175,18 @@ router.get("/productos/:id", async (req, res) => {
     if (!p) return res.status(404).json({ error: "no existe" });
     res.json(p);
   } catch (e) {
-    res.status(400).json({ error: String(e.message || e) });
+    responderError(res, e, "GET /productos/:id");
   }
 });
 
 // EDITAR producto (modelo nuevo con categoriaId / proveedorId / imagenUrl)
 router.put("/productos/:id", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isFinite(id)) {
+  if (!(Number.isInteger(id) && id > 0)) {
     return res.status(400).json({ error: "id inválido" });
   }
 
   const b = req.body || {};
-  console.log("[PUT /productos/:id] body:", b);
 
   const data = {};
 
@@ -256,7 +256,7 @@ router.put("/productos/:id", async (req, res) => {
   // Relaciones por ID
   if (b.categoriaId != null) {
     const catId = Number(b.categoriaId);
-    if (!Number.isFinite(catId)) {
+    if (!(Number.isInteger(catId) && catId > 0)) {
       return res
         .status(400)
         .json({ error: "categoriaId debe ser numérico" });
@@ -269,7 +269,7 @@ router.put("/productos/:id", async (req, res) => {
       data.subcategoriaId = null; // limpiar subcategoría
     } else {
       const subId = Number(b.subcategoriaId);
-      if (!Number.isFinite(subId)) {
+      if (!(Number.isInteger(subId) && subId > 0)) {
         return res
           .status(400)
           .json({ error: "subcategoriaId debe ser numérico" });
@@ -280,7 +280,7 @@ router.put("/productos/:id", async (req, res) => {
 
   if (b.proveedorId != null) {
     const provId = Number(b.proveedorId);
-    if (!Number.isFinite(provId)) {
+    if (!(Number.isInteger(provId) && provId > 0)) {
       return res
         .status(400)
         .json({ error: "proveedorId debe ser numérico" });
@@ -315,7 +315,6 @@ router.put("/productos/:id", async (req, res) => {
 // ELIMINAR producto
 router.delete("/productos/:id", async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  console.log("[DELETE /productos/:id] id =", id);
 
   try {
     // Verificar si el producto tiene registros asociados
@@ -411,7 +410,7 @@ router.get("/productos/by-sku/:sku", async (req, res) => {
     if (!p) return res.status(404).json({ error: "no existe" });
     res.json(p);
   } catch (e) {
-    res.status(400).json({ error: String(e.message || e) });
+    responderError(res, e, "GET /productos/by-sku/:sku");
   }
 });
 
@@ -424,7 +423,7 @@ router.get("/productos/by-codigo/:code", async (req, res) => {
     if (!p) return res.status(404).json({ error: "no existe" });
     res.json(p);
   } catch (e) {
-    res.status(400).json({ error: String(e.message || e) });
+    responderError(res, e, "GET /productos/by-codigo/:code");
   }
 });
 

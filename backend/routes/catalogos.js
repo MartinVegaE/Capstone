@@ -1,8 +1,12 @@
 // Catálogos: bodegas, categorías y subcategorías
 const express = require("express");
+const { responderError } = require("../errores");
 const prisma = require("../db");
+const { validarIdParam } = require("../lib/util");
+const { z, validar, textoObligatorio, textoOpcional } = require("../lib/validacion");
 
 const router = express.Router();
+router.param("id", validarIdParam);
 
 /* =========================
    Bodegas
@@ -15,36 +19,29 @@ router.get("/bodegas", async (_req, res) => {
     });
     res.json(rows);
   } catch (e) {
-    console.error("[GET /bodegas] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /bodegas");
   }
 });
 
+const esquemaBodega = z.object({
+  nombre: textoObligatorio(100, "El nombre es obligatorio."),
+  codigo: textoOpcional(50, "El código"),
+  ubicacion: textoOpcional(200, "La ubicación"),
+});
+
+// Acepta los alias que usaban versiones anteriores del frontend
+function datosBodega(body) {
+  const b = body || {};
+  return validar(esquemaBodega, {
+    nombre: b.nombre ?? b.name,
+    codigo: b.codigo ?? b.code ?? b.codigoBodega,
+    ubicacion: b.ubicacion,
+  });
+}
+
 router.post("/bodegas", async (req, res) => {
   try {
-    console.log("[POST /bodegas] body:", req.body);
-
-    const rawNombre = req.body?.nombre ?? req.body?.name ?? null;
-    const nombre =
-      typeof rawNombre === "string" ? rawNombre.trim() : "";
-
-    const rawCodigo =
-      req.body?.codigo ??
-      req.body?.code ??
-      req.body?.codigoBodega ??
-      null;
-    const codigo =
-      rawCodigo != null && String(rawCodigo).trim() !== ""
-        ? String(rawCodigo).trim()
-        : null;
-
-    if (!nombre) {
-      return res.status(400).json({ error: "El nombre es obligatorio." });
-    }
-
-    const created = await prisma.bodega.create({
-      data: { nombre, codigo },
-    });
+    const created = await prisma.bodega.create({ data: datosBodega(req.body) });
 
     res.status(201).json(created);
   } catch (e) {
@@ -54,41 +51,15 @@ router.post("/bodegas", async (req, res) => {
         .status(409)
         .json({ error: `Ya existe una bodega con ese ${campo}.` });
     }
-    console.error("[POST /bodegas] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "POST /bodegas");
   }
 });
 
 router.put("/bodegas/:id", async (req, res) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isFinite(id)) {
-      return res.status(400).json({ error: "id inválido" });
-    }
-
-    console.log(`[PUT /bodegas/${id}] body:`, req.body);
-
-    const rawNombre = req.body?.nombre ?? req.body?.name ?? null;
-    const nombre =
-      typeof rawNombre === "string" ? rawNombre.trim() : "";
-
-    const rawCodigo =
-      req.body?.codigo ??
-      req.body?.code ??
-      req.body?.codigoBodega ??
-      null;
-    const codigo =
-      rawCodigo != null && String(rawCodigo).trim() !== ""
-        ? String(rawCodigo).trim()
-        : null;
-
-    if (!nombre) {
-      return res.status(400).json({ error: "El nombre es obligatorio." });
-    }
-
     const updated = await prisma.bodega.update({
-      where: { id },
-      data: { nombre, codigo },
+      where: { id: Number(req.params.id) },
+      data: datosBodega(req.body),
     });
 
     res.json(updated);
@@ -99,8 +70,7 @@ router.put("/bodegas/:id", async (req, res) => {
         .status(409)
         .json({ error: `Ya existe una bodega con ese ${campo}.` });
     }
-    console.error("[PUT /bodegas/:id] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "PUT /bodegas/:id");
   }
 });
 

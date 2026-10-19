@@ -5,9 +5,11 @@ const { RefTipo, ProyectoMovTipo } = require("@prisma/client");
 const { registrarSalida, registrarEntradaRetorno } = require("../services/stockService");
 const { resolveProyecto, itemsConProductos, resolveBodegaPrincipal, saldoEnProyecto } = require("../services/operaciones");
 const { ErrorNegocio, responderError } = require("../errores");
-const { parseDate, textoOpcional, normalizeNullableString } = require("../lib/util");
+const { parseDate, textoOpcional, validarIdParam } = require("../lib/util");
+const { z, validar, textoObligatorio, textoOpcional: campoOpcional, booleano } = require("../lib/validacion");
 
 const router = express.Router();
+router.param("id", validarIdParam);
 
 // =========================
 // Egresos (salidas) desde bodega a proyecto
@@ -215,8 +217,7 @@ router.get("/proyectos/movimientos", async (req, res) => {
 
     res.json({ data, total });
   } catch (e) {
-    console.error("[GET /proyectos/movimientos] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /proyectos/movimientos");
   }
 });
 
@@ -268,10 +269,7 @@ router.get("/proyectos", async (req, res) => {
 
     res.json(data);
   } catch (e) {
-    console.error("[GET /proyectos] Error:", e);
-    res.status(500).json({
-      error: e && e.message ? e.message : String(e),
-    });
+    responderError(res, e, "GET /proyectos");
   }
 });
 
@@ -309,107 +307,45 @@ router.get("/proyectos/:id", async (req, res) => {
       movimientosCount: p._count?.movimientos ?? 0,
     });
   } catch (e) {
-    console.error("[GET /proyectos/:id] Error:", e);
-    res.status(500).json({
-      error: e && e.message ? e.message : String(e),
-    });
+    responderError(res, e, "GET /proyectos/:id");
   }
 });
 
-/**
- * POST /proyectos
- */
+const camposProyecto = {
+  nombre: textoObligatorio(200, "El nombre del proyecto es obligatorio."),
+  codigo: campoOpcional(50, "El código"),
+  descripcion: campoOpcional(1000, "La descripción"),
+  activo: booleano.optional(),
+};
+const esquemaProyecto = z.object(camposProyecto);
+
+const MENSAJE_DUPLICADO =
+  "Ya existe un proyecto con ese nombre o código. Ambos deben ser únicos.";
 
 router.post("/proyectos", async (req, res) => {
   try {
-    const { nombre, codigo, descripcion, activo } = req.body || {};
-
-    if (!nombre || !String(nombre).trim()) {
-      return res
-        .status(400)
-        .json({ error: "El nombre del proyecto es obligatorio" });
-    }
-
+    const datos = validar(esquemaProyecto, req.body);
     const creado = await prisma.proyecto.create({
-      data: {
-        nombre: String(nombre).trim(),
-        codigo: normalizeNullableString(codigo),
-        descripcion: normalizeNullableString(descripcion),
-        activo: activo === undefined ? true : Boolean(activo),
-      },
+      data: { ...datos, activo: datos.activo ?? true },
     });
-
     res.status(201).json(creado);
   } catch (e) {
-    console.error("[POST /proyectos] Error:", e);
-
-    if (e && e.code === "P2002") {
-      return res.status(409).json({
-        error:
-          "Ya existe un proyecto con ese nombre o código. Ambos deben ser únicos.",
-      });
-    }
-
-    res.status(500).json({
-      error: e && e.message ? e.message : String(e),
-    });
+    if (e?.code === "P2002") return res.status(409).json({ error: MENSAJE_DUPLICADO });
+    responderError(res, e, "POST /proyectos");
   }
 });
 
-/**
- * PUT /proyectos/:id
- */
-
 router.put("/proyectos/:id", async (req, res) => {
-  const id = Number(req.params.id);
-
-  console.log("[PUT /proyectos/:id] params.id:", id);
-  console.log("[PUT /proyectos/:id] raw body:", req.body);
-  console.log("[PUT /proyectos/:id] typeof activo:", typeof req.body.activo);
-
   try {
-    let { nombre, codigo, descripcion, activo } = req.body;
-
-    if (!nombre || typeof nombre !== "string") {
-      return res
-        .status(400)
-        .json({ error: "El nombre del proyecto es obligatorio" });
-    }
-
-    // Normalizar strings vacíos a null
-    if (codigo === "") codigo = null;
-    if (descripcion === "") descripcion = null;
-
-    let parsedActivo;
-    if (typeof activo === "boolean") {
-      parsedActivo = activo;
-    } else if (typeof activo === "string") {
-      const v = activo.toLowerCase().trim();
-      if (v === "true" || v === "1") parsedActivo = true;
-      else if (v === "false" || v === "0") parsedActivo = false;
-    }
-
-    const data = {
-      nombre,
-      codigo,
-      descripcion,
-    };
-
-    if (typeof parsedActivo === "boolean") {
-      data.activo = parsedActivo;
-    }
-
-    console.log("[PUT /proyectos/:id] data que se envía a Prisma:", data);
-
+    const datos = validar(esquemaProyecto, req.body);
     const proyecto = await prisma.proyecto.update({
-      where: { id },
-      data,
+      where: { id: Number(req.params.id) },
+      data: datos,
     });
-
     res.json(proyecto);
-  } catch (err) {
-    console.error("[PUT /proyectos/:id] Error:", err);
-    res.status(500).json({ error: "Error actualizando proyecto" });
+  } catch (e) {
+    if (e?.code === "P2002") return res.status(409).json({ error: MENSAJE_DUPLICADO });
+    responderError(res, e, "PUT /proyectos/:id", "Error actualizando proyecto.");
   }
 });
 
@@ -442,37 +378,21 @@ router.delete("/proyectos/:id", async (req, res) => {
       });
     }
 
-    res.status(500).json({
-      error: e && e.message ? e.message : String(e),
-    });
+    responderError(res, e, "DELETE /proyectos/:id");
   }
 });
 
 // PATCH /proyectos/:id/activo
 router.patch("/proyectos/:id/activo", async (req, res) => {
-  const id = Number(req.params.id);
-  const { activo } = req.body;
-
-  if (!Number.isFinite(id)) {
-    return res.status(400).json({ error: "ID inválido" });
-  }
-  if (typeof activo !== "boolean") {
-    return res
-      .status(400)
-      .json({ error: "El campo 'activo' debe ser booleano" });
-  }
-
   try {
+    const { activo } = validar(z.object({ activo: booleano }), req.body);
     const proyecto = await prisma.proyecto.update({
-      where: { id },
+      where: { id: Number(req.params.id) },
       data: { activo },
     });
     res.json(proyecto);
-  } catch (err) {
-    console.error("[PATCH /proyectos/:id/activo] Error:", err);
-    return res
-      .status(500)
-      .json({ error: "Error al actualizar estado del proyecto" });
+  } catch (e) {
+    responderError(res, e, "PATCH /proyectos/:id/activo", "Error al actualizar estado del proyecto.");
   }
 });
 

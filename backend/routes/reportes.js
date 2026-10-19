@@ -1,5 +1,6 @@
 // Reportes CSV (PPP, inventario, centros de costo)
 const express = require("express");
+const { responderError } = require("../errores");
 const prisma = require("../db");
 const { csvEscape, celdaCsv } = require("../lib/csv");
 
@@ -353,8 +354,7 @@ router.get("/reportes/inventario.csv", async (_req, res) => {
 
     res.send(header + body);
   } catch (e) {
-    console.error("[GET /reportes/inventario.csv] Error:", e?.message || e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /reportes/inventario.csv");
   }
 });
 
@@ -410,8 +410,7 @@ router.get("/reportes/centros_costo.csv", async (_req, res) => {
 
     res.send(header + body);
   } catch (e) {
-    console.error("[GET /reportes/centros_costo.csv] Error:", e?.message || e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /reportes/centros_costo.csv");
   }
 });
 

@@ -5,9 +5,10 @@ const { RefTipo, TipoDocumento } = require("@prisma/client");
 const { registrarSalida } = require("../services/stockService");
 const { itemsConProductos, resolveBodegaPrincipal, resolveProveedor } = require("../services/operaciones");
 const { responderError } = require("../errores");
-const { parseDate, textoOpcional } = require("../lib/util");
+const { parseDate, textoOpcional, validarIdParam } = require("../lib/util");
 
 const router = express.Router();
+router.param("id", validarIdParam);
 
 /* =========================
    Devoluciones a proveedor
@@ -206,8 +207,7 @@ router.get("/devoluciones/proveedor", async (req, res) => {
 
     res.json({ data, total });
   } catch (e) {
-    console.error("[GET /devoluciones/proveedor] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /devoluciones/proveedor");
   }
 });
 
@@ -218,7 +218,7 @@ router.get("/devoluciones/proveedor", async (req, res) => {
 router.get("/devoluciones/proveedor/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id)) {
+    if (!(Number.isInteger(id) && id > 0)) {
       return res.status(400).json({ error: "id inválido" });
     }
 
@@ -285,8 +285,7 @@ router.get("/devoluciones/proveedor/:id", async (req, res) => {
 
     res.json(result);
   } catch (e) {
-    console.error("[GET /devoluciones/proveedor/:id] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /devoluciones/proveedor/:id");
   }
 });
 

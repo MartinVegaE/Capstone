@@ -1,8 +1,19 @@
 // Proveedores
 const express = require("express");
+const { responderError } = require("../errores");
 const prisma = require("../db");
+const { validarIdParam } = require("../lib/util");
+const {
+  z,
+  validar,
+  textoObligatorio,
+  textoOpcional,
+  emailOpcional,
+  booleano,
+} = require("../lib/validacion");
 
 const router = express.Router();
+router.param("id", validarIdParam);
 
 /* =========================
    Proveedores
@@ -43,8 +54,7 @@ router.get("/proveedores", async (req, res) => {
 
     res.json(rows);
   } catch (e) {
-    console.error("[GET /proveedores] Error:", e);
-    res.status(500).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /proveedores");
   }
 });
 
@@ -53,7 +63,7 @@ router.get("/proveedores", async (req, res) => {
 router.get("/proveedores/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id)) {
+    if (!(Number.isInteger(id) && id > 0)) {
       return res.status(400).json({ error: "id inválido" });
     }
 
@@ -62,43 +72,32 @@ router.get("/proveedores/:id", async (req, res) => {
 
     res.json(prov);
   } catch (e) {
-    console.error("[GET /proveedores/:id] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "GET /proveedores/:id");
   }
 });
+
+const camposProveedor = {
+  nombre: textoObligatorio(200, "El nombre del proveedor es obligatorio."),
+  rut: textoOpcional(20, "El RUT"),
+  email: emailOpcional,
+  telefono: textoOpcional(30, "El teléfono"),
+  direccion: textoOpcional(300, "La dirección"),
+  activo: booleano.optional(),
+};
+const esquemaCrear = z.object(camposProveedor);
+const esquemaEditar = z.object(camposProveedor).partial();
+
+// El frontend antiguo envía "name" en vez de "nombre"
+function cuerpoProveedor(body) {
+  const b = body || {};
+  return b.nombre === undefined && b.name !== undefined ? { ...b, nombre: b.name } : b;
+}
 
 // Crear proveedor
 router.post("/proveedores", async (req, res) => {
   try {
-    const b = req.body || {};
-    console.log("[POST /proveedores] body:", b);
-
-    const nombre =
-      typeof b.nombre === "string"
-        ? b.nombre.trim()
-        : typeof b.name === "string"
-          ? b.name.trim()
-          : "";
-
-    if (!nombre) {
-      return res
-        .status(400)
-        .json({ error: "El nombre del proveedor es obligatorio." });
-    }
-
-    const data = {
-      nombre,
-      rut: b.rut ? String(b.rut).trim() || null : null,
-      email: b.email ? String(b.email).trim() || null : null,
-      telefono: b.telefono ? String(b.telefono).trim() || null : null,
-      direccion: b.direccion ? String(b.direccion).trim() || null : null,
-      activo:
-        typeof b.activo === "boolean"
-          ? b.activo
-          : b.activo === "false"
-            ? false
-            : true,
-    };
+    const datos = validar(esquemaCrear, cuerpoProveedor(req.body));
+    const data = { ...datos, activo: datos.activo ?? true };
 
     const created = await prisma.proveedor.create({ data });
     res.status(201).json(created);
@@ -110,8 +109,7 @@ router.post("/proveedores", async (req, res) => {
         .status(409)
         .json({ error: `Ya existe un proveedor con ese ${campo}.` });
     }
-    console.error("[POST /proveedores] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "POST /proveedores");
   }
 });
 
@@ -119,62 +117,11 @@ router.post("/proveedores", async (req, res) => {
 router.put("/proveedores/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id)) {
+    if (!(Number.isInteger(id) && id > 0)) {
       return res.status(400).json({ error: "id inválido" });
     }
 
-    const b = req.body || {};
-    console.log(`[PUT /proveedores/${id}] body:`, b);
-
-    const data = {};
-
-    if (b.nombre != null || b.name != null) {
-      const nombre =
-        typeof b.nombre === "string"
-          ? b.nombre.trim()
-          : typeof b.name === "string"
-            ? b.name.trim()
-            : "";
-      if (!nombre) {
-        return res
-          .status(400)
-          .json({ error: "El nombre del proveedor es obligatorio." });
-      }
-      data.nombre = nombre;
-    }
-
-    if (b.rut !== undefined) {
-      data.rut =
-        b.rut === null || b.rut === ""
-          ? null
-          : String(b.rut).trim();
-    }
-    if (b.email !== undefined) {
-      data.email =
-        b.email === null || b.email === ""
-          ? null
-          : String(b.email).trim();
-    }
-    if (b.telefono !== undefined) {
-      data.telefono =
-        b.telefono === null || b.telefono === ""
-          ? null
-          : String(b.telefono).trim();
-    }
-    if (b.direccion !== undefined) {
-      data.direccion =
-        b.direccion === null || b.direccion === ""
-          ? null
-          : String(b.direccion).trim();
-    }
-    if (b.activo !== undefined) {
-      data.activo =
-        typeof b.activo === "boolean"
-          ? b.activo
-          : b.activo === "false"
-            ? false
-            : true;
-    }
+    const data = validar(esquemaEditar, cuerpoProveedor(req.body));
 
     const updated = await prisma.proveedor.update({
       where: { id },
@@ -189,8 +136,7 @@ router.put("/proveedores/:id", async (req, res) => {
         .status(409)
         .json({ error: `Ya existe un proveedor con ese ${campo}.` });
     }
-    console.error("[PUT /proveedores/:id] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "PUT /proveedores/:id");
   }
 });
 
@@ -198,7 +144,7 @@ router.put("/proveedores/:id", async (req, res) => {
 router.delete("/proveedores/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id)) {
+    if (!(Number.isInteger(id) && id > 0)) {
       return res.status(400).json({ error: "id inválido" });
     }
 
@@ -209,8 +155,7 @@ router.delete("/proveedores/:id", async (req, res) => {
 
     res.json(updated);
   } catch (e) {
-    console.error("[DELETE /proveedores/:id] Error:", e);
-    res.status(400).json({ error: e?.message || String(e) });
+    responderError(res, e, "DELETE /proveedores/:id");
   }
 });
 

@@ -3,9 +3,10 @@ const express = require("express");
 const prisma = require("../db");
 const { crearIngreso } = require("../services/ingresoService");
 const { responderError } = require("../errores");
-const { parseDate, textoOpcional } = require("../lib/util");
+const { parseDate, textoOpcional, validarIdParam } = require("../lib/util");
 
 const router = express.Router();
+router.param("id", validarIdParam);
 
 /* =========================
    Ingresos

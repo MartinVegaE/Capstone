@@ -6,7 +6,10 @@ const { ErrorNegocio, responderError } = require("../errores");
 const { ROLES } = require("../auth");
 const { problemaConPassword } = require("../passwords");
 
+const { validarIdParam } = require("../lib/util");
+
 const router = express.Router();
+router.param("id", validarIdParam);
 
 // =======================
 // USUARIOS (CRUD simple)
