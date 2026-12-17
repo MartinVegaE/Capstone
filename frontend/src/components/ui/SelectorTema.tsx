@@ -12,7 +12,7 @@ export function SelectorTema({ className = "" }: { className?: string }) {
     <button
       type="button"
       onClick={() => cambiar(oscuro ? "claro" : "oscuro")}
-      className={`inline-flex min-h-11 items-center gap-2 rounded-[3px] px-3 text-base font-semibold text-tinta-suave transition-colors hover:bg-hoja hover:text-tinta focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-foco ${className}`}
+      className={`inline-flex min-h-11 items-center gap-3 rounded-md px-3 text-sm text-tinta-suave transition-colors hover:bg-slate-100 hover:text-tinta ${className}`}
     >
       <Icono aria-hidden className="h-5 w-5" />
       {oscuro ? TEXTOS.tema.usarClaro : TEXTOS.tema.usarOscuro}

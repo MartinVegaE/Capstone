@@ -1,186 +1,214 @@
-// src/pages/Login.tsx
-import { useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
+import { Eye, EyeOff, Info, TriangleAlert } from "lucide-react";
 import { useAuth } from "../app/auth";
+import { isHttpError } from "../lib/http";
+import { borrarMotivoSalida, leerMotivoSalida, type MotivoSalida } from "../lib/motivoSalida";
+import { SelectorTema } from "../components/ui/SelectorTema";
+import { TEXTOS } from "../textos";
+import fpLogo from "../assets/fp-icon.png";
+
+const T = TEXTOS.login;
+
+const MENSAJE_MOTIVO: Record<MotivoSalida, string> = {
+  inactividad: T.motivoInactividad,
+  expirada: T.motivoExpirada,
+  salida: T.motivoSalida,
+};
+
+// Traduce la respuesta del servidor a un mensaje que dice qué hacer
+function mensajeDeError(err: unknown): string {
+  if (!isHttpError(err)) return T.errorInesperado;
+  if (!err.response) return T.errorConexion;
+  const { status } = err.response;
+  if (status === 401 || status === 400) return T.errorCredenciales;
+  if (status === 429) return T.errorBloqueo;
+  if (status >= 500) return T.errorServidor;
+  return T.errorInesperado;
+}
+
+const claseCampo =
+  "block w-full rounded-md border bg-hoja px-4 py-3 text-base text-tinta shadow-sm outline-none transition-colors focus:border-marca-500 focus:ring-2 focus:ring-marca-500/30";
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordVisible, setPasswordVisible] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const id = useId();
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const [correo, setCorreo] = useState("");
+  const [clave, setClave] = useState("");
+  const [verClave, setVerClave] = useState(false);
+  const [mayusculas, setMayusculas] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [errorCorreo, setErrorCorreo] = useState<string | null>(null);
+  const [errorClave, setErrorClave] = useState<string | null>(null);
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [ayudaAbierta, setAyudaAbierta] = useState(false);
+
+  // Por qué se cerró la sesión anterior (se lee una vez y se borra)
+  const [motivo] = useState(leerMotivoSalida);
+  useEffect(() => {
+    borrarMotivoSalida();
+  }, []);
+
+  const revisarMayusculas = (e: KeyboardEvent<HTMLInputElement>) =>
+    setMayusculas(e.getModifierState("CapsLock"));
+
+  const enviar = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
-    setSubmitting(true);
+    const correoLimpio = correo.trim();
 
+    const eCorreo = !correoLimpio ? T.faltaCorreo : !correoLimpio.includes("@") ? T.correoInvalido : null;
+    const eClave = !clave ? T.faltaClave : null;
+    setErrorCorreo(eCorreo);
+    setErrorClave(eClave);
+    setErrorGeneral(null);
+    if (eCorreo || eClave) return;
+
+    setEnviando(true);
     try {
-      await login(email, password);
-      // No redirigimos manualmente: App.tsx se re-renderiza
-      // y mostrará el panel en vez del login.
+      await login(correoLimpio, clave);
+      // App.tsx muestra el sistema en cuanto hay usuario
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error interno al iniciar sesión");
-    } finally {
-      setSubmitting(false);
+      setErrorGeneral(mensajeDeError(err));
+      setEnviando(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-slate-50">
-      <div className="mx-auto flex min-h-screen max-w-5xl items-center px-4 py-8 sm:px-6 lg:px-8">
-        {/* Contenedor principal */}
-        <div className="grid w-full gap-6 rounded-3xl border border-slate-800 bg-slate-900/70 p-4 shadow-2xl backdrop-blur-md md:grid-cols-2 md:p-6 lg:p-8">
-          {/* Panel de marca / texto lateral */}
-          <div className="hidden flex-col justify-between border-b border-slate-800/60 pr-0 pb-4 md:flex md:border-b-0 md:border-r md:pr-6 lg:pr-8">
-            <div>
-              <div className="inline-flex items-center gap-3 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-200 ring-1 ring-rose-500/40">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-xs font-bold text-white shadow-sm">
-                  FP
-                </span>
-                <span>Sistema de inventario Fire Prevention</span>
-              </div>
+    <div className="flex min-h-screen flex-col bg-fondo">
+      <div className="flex justify-end p-3">
+        <SelectorTema />
+      </div>
 
-              <h1 className="mt-6 text-2xl font-semibold leading-tight text-slate-50 lg:text-3xl">
-                Controla tu inventario<br />
-                <span className="text-rose-300">
-                  sin perder trazabilidad.
-                </span>
-              </h1>
-
-              <p className="mt-3 text-sm text-slate-300/90">
-                Registra ingresos desde proveedores, salidas a proyectos
-                y devoluciones con precio promedio ponderado (PPP)
-                actualizado automáticamente.
-              </p>
-            </div>
-
-            <ul className="mt-4 space-y-2 text-xs text-slate-400">
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                Trazabilidad por proyecto / centro de costo.
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                Control de stock crítico por bodega.
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                Roles separados: Admin, Bodega, Chofer, Supervisor.
-              </li>
-            </ul>
+      <main className="flex flex-1 items-start justify-center px-4 pb-12 sm:items-center">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <img src={fpLogo} alt="" className="h-16 w-16" />
+            <p className="mt-3 font-titulo text-3xl font-bold text-tinta">{TEXTOS.empresa}</p>
+            <p className="text-base text-tinta-suave">{TEXTOS.sistema}</p>
           </div>
 
-          {/* Panel de formulario */}
-          <div className="flex flex-col justify-center rounded-2xl bg-slate-950/60 p-5 shadow-inner ring-1 ring-slate-800/70">
-            <div className="mb-5 text-center md:hidden">
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500 text-lg font-bold text-white shadow-md">
-                FP
-              </div>
-              <h2 className="text-lg font-semibold text-slate-50">
-                Fire Prevention
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Inicia sesión para acceder al panel de inventario.
-              </p>
-            </div>
+          <div className="rounded-lg border border-borde bg-hoja p-6 shadow-sm sm:p-8">
+            <h1 className="font-titulo text-2xl font-bold text-tinta">{T.titulo}</h1>
 
-            <div className="hidden md:block">
-              <h2 className="text-lg font-semibold text-slate-50">
-                Iniciar sesión
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Usa tus credenciales asignadas por el administrador.
+            {motivo && (
+              <p
+                role="status"
+                className="mt-4 flex gap-2 rounded-md border border-marca-200 bg-marca-50 px-3 py-3 text-sm text-marca-800"
+              >
+                <Info aria-hidden className="mt-0.5 h-5 w-5 shrink-0" />
+                {MENSAJE_MOTIVO[motivo]}
               </p>
-            </div>
-
-            {error && (
-              <div className="mt-4 rounded-xl border border-red-400/60 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-                {error}
-              </div>
             )}
 
-            <form
-              onSubmit={handleSubmit}
-              className="mt-5 space-y-4"
-              noValidate
-            >
-              {/* Email */}
+            {errorGeneral && (
+              <p
+                role="alert"
+                className="mt-4 flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700"
+              >
+                <TriangleAlert aria-hidden className="mt-0.5 h-5 w-5 shrink-0" />
+                {errorGeneral}
+              </p>
+            )}
+
+            <form onSubmit={enviar} noValidate className="mt-6 space-y-5">
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-300">
-                  Correo electrónico
+                <label htmlFor={`${id}-correo`} className="mb-1.5 block text-base font-semibold text-tinta">
+                  {T.correo}
                 </label>
                 <input
+                  id={`${id}-correo`}
                   type="email"
-                  required
+                  inputMode="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   autoFocus
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-50 shadow-sm outline-none placeholder:text-slate-500 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/40"
-                  placeholder="bodega@fireprevention.cl"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="email"
+                  value={correo}
+                  onChange={(e) => setCorreo(e.target.value)}
+                  aria-invalid={!!errorCorreo}
+                  aria-describedby={errorCorreo ? `${id}-correo-error` : undefined}
+                  className={`${claseCampo} ${errorCorreo ? "border-red-600" : "border-slate-300"}`}
                 />
+                {errorCorreo && (
+                  <p id={`${id}-correo-error`} className="mt-1.5 text-sm text-red-700">
+                    {errorCorreo}
+                  </p>
+                )}
               </div>
 
-              {/* Password + toggle */}
               <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-300">
-                  Contraseña
+                <label htmlFor={`${id}-clave`} className="mb-1.5 block text-base font-semibold text-tinta">
+                  {T.clave}
                 </label>
                 <div className="relative">
                   <input
-                    type={passwordVisible ? "text" : "password"}
-                    required
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 pr-11 text-sm text-slate-50 shadow-sm outline-none placeholder:text-slate-500 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/40"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    id={`${id}-clave`}
+                    type={verClave ? "text" : "password"}
                     autoComplete="current-password"
+                    value={clave}
+                    onChange={(e) => setClave(e.target.value)}
+                    onKeyUp={revisarMayusculas}
+                    onKeyDown={revisarMayusculas}
+                    aria-invalid={!!errorClave}
+                    aria-describedby={
+                      [errorClave && `${id}-clave-error`, mayusculas && `${id}-mayus`].filter(Boolean).join(" ") ||
+                      undefined
+                    }
+                    className={`${claseCampo} pr-24 ${errorClave ? "border-red-600" : "border-slate-300"}`}
                   />
                   <button
                     type="button"
-                    onClick={() => setPasswordVisible((v) => !v)}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs font-medium text-slate-400 hover:text-slate-200"
-                    aria-label={
-                      passwordVisible
-                        ? "Ocultar contraseña"
-                        : "Mostrar contraseña"
-                    }
+                    onClick={() => setVerClave((v) => !v)}
+                    aria-label={verClave ? T.ocultarClaveLargo : T.verClaveLargo}
+                    aria-pressed={verClave}
+                    className="absolute inset-y-1 right-1 flex items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-marca-700 hover:bg-marca-50"
                   >
-                    {passwordVisible ? "Ocultar" : "Ver"}
+                    {verClave ? <EyeOff aria-hidden className="h-5 w-5" /> : <Eye aria-hidden className="h-5 w-5" />}
+                    {verClave ? T.ocultarClave : T.verClave}
                   </button>
                 </div>
+                {mayusculas && (
+                  <p id={`${id}-mayus`} className="mt-1.5 flex items-center gap-1.5 text-sm text-amber-700">
+                    <TriangleAlert aria-hidden className="h-4 w-4" />
+                    {T.mayusculas}
+                  </p>
+                )}
+                {errorClave && (
+                  <p id={`${id}-clave-error`} className="mt-1.5 text-sm text-red-700">
+                    {errorClave}
+                  </p>
+                )}
               </div>
 
-              {/* Botón */}
               <button
                 type="submit"
-                disabled={submitting}
-                className="mt-1 inline-flex w-full items-center justify-center rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={enviando}
+                className="flex min-h-14 w-full items-center justify-center rounded-md bg-primario px-4 text-lg font-semibold text-blanco shadow-sm transition-colors hover:bg-primario-hover disabled:cursor-wait disabled:opacity-80"
               >
-                {submitting ? "Verificando credenciales..." : "Iniciar sesión"}
+                {enviando ? T.entrando : T.entrar}
               </button>
-
-              {/* Texto auxiliar */}
-              <div className="mt-2 space-y-1 text-[11px] text-slate-400">
-                <p>
-                  El acceso y los permisos se asignan según tu rol:
-                  <span className="font-medium text-slate-200">
-                    {" "}
-                    Admin, Bodeguero, Chofer, Supervisor
-                  </span>
-                  .
-                </p>
-                <p className="text-slate-500">
-                  Si olvidaste tu contraseña, contacta al administrador
-                  del sistema para restablecerla.
-                </p>
-              </div>
             </form>
+
+            <div className="mt-6 border-t border-borde pt-4">
+              <button
+                type="button"
+                onClick={() => setAyudaAbierta((v) => !v)}
+                aria-expanded={ayudaAbierta}
+                aria-controls={`${id}-ayuda`}
+                className="text-left text-sm font-semibold text-marca-700 underline-offset-4 hover:underline"
+              >
+                {T.olvidoClave}
+              </button>
+              {ayudaAbierta && (
+                <p id={`${id}-ayuda`} className="mt-2 text-sm text-tinta-suave">
+                  {T.ayudaClave}
+                </p>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

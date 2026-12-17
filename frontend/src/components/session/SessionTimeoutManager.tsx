@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useAuth } from "../../app/auth";
 import { http, isHttpError } from "../../lib/http";
+import { marcarMotivoSalida } from "../../lib/motivoSalida";
 
 // Cierre de sesión por inactividad: 15 minutos, con aviso 1 minuto antes
 const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
@@ -80,6 +81,7 @@ export function SessionTimeoutManager({
       setShowWarning(false);
       setSecondsLeft(0);
       clearTimers();
+      marcarMotivoSalida("inactividad");
       void logout();
     }, INACTIVITY_LIMIT_MS);
   }, [clearTimers, logout]);
@@ -147,6 +149,7 @@ export function SessionTimeoutManager({
     setShowWarning(false);
     setSecondsLeft(0);
     clearTimers();
+    marcarMotivoSalida("salida");
     void logout();
   };
 
@@ -166,7 +169,7 @@ export function SessionTimeoutManager({
       {children}
 
       {showWarning && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div
             role="alertdialog"
             aria-modal="true"
@@ -187,7 +190,7 @@ export function SessionTimeoutManager({
             {/* Barra de progreso del contador */}
             <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full bg-rose-500 transition-[width] duration-300 ease-out"
+                className="h-full bg-primario transition-[width] duration-300 ease-out"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -203,7 +206,7 @@ export function SessionTimeoutManager({
               <button
                 type="button"
                 onClick={reiniciar}
-                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-rose-700"
+                className="rounded-lg bg-primario px-3 py-1.5 text-xs font-medium text-blanco shadow-sm hover:bg-primario-hover"
               >
                 Seguir conectado
               </button>

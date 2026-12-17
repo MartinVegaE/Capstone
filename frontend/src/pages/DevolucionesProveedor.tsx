@@ -71,8 +71,8 @@ function formatDate(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("es-CL", {
-    day: "2-digit",
-    month: "2-digit",
+    day: "numeric",
+    month: "short",
     year: "numeric",
   });
 }
@@ -359,7 +359,7 @@ export default function DevolucionesProveedorPage() {
 
     if (cleanedItems.length === 0) {
       setFormError(
-        "Debes agregar al menos un ítem con producto y cantidad mayor a 0."
+        "Agrega al menos un producto con una cantidad mayor a 0."
       );
       return;
     }
@@ -398,7 +398,7 @@ export default function DevolucionesProveedorPage() {
             <button
               type="button"
               onClick={openForm}
-              className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700"
+              className="inline-flex items-center justify-center rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
             >
               + Nueva devolución
             </button>
@@ -410,7 +410,7 @@ export default function DevolucionesProveedorPage() {
           <div className="relative w-full sm:max-w-md">
             <input
               type="text"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
               placeholder="Buscar por proveedor, RUT, documento u observación..."
               value={search}
               onChange={(e) => {
@@ -422,7 +422,7 @@ export default function DevolucionesProveedorPage() {
 
           <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3">
             <select
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500 sm:w-56"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500 sm:w-56"
               value={proveedorFilter}
               onChange={(e) => {
                 setProveedorFilter(e.target.value);
@@ -452,7 +452,7 @@ export default function DevolucionesProveedorPage() {
             <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
               Últimas devoluciones
             </span>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
               Devoluciones a proveedor
             </span>
           </div>
@@ -592,7 +592,7 @@ export default function DevolucionesProveedorPage() {
           className="relative z-50"
           onClose={closePanel}
         >
-          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
 
           <div className="fixed inset-0 overflow-hidden">
             <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
@@ -658,7 +658,7 @@ export default function DevolucionesProveedorPage() {
                                   )
                                 }
                                 disabled={loadingProveedores}
-                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                               />
                               {hayProveedoresSugeridos && (
                                 <div className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -722,7 +722,7 @@ export default function DevolucionesProveedorPage() {
                             </label>
                             <input
                               type="text"
-                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                               value={numeroDocumento}
                               onChange={(e) =>
                                 setNumeroDocumento(
@@ -738,7 +738,7 @@ export default function DevolucionesProveedorPage() {
                             </label>
                             <input
                               type="text"
-                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                               value={observacion}
                               onChange={(e) =>
                                 setObservacion(e.target.value)
@@ -758,9 +758,9 @@ export default function DevolucionesProveedorPage() {
                           <button
                             type="button"
                             onClick={handleAgregarItem}
-                            className="text-xs font-medium text-rose-600 hover:text-rose-700"
+                            className="text-xs font-medium text-marca-700 hover:text-marca-700"
                           >
-                            + Agregar ítem
+                            + Agregar otro producto
                           </button>
                         </div>
 
@@ -821,8 +821,8 @@ export default function DevolucionesProveedorPage() {
                                 <div className="mt-2 grid gap-3 md:grid-cols-[2fr_1fr]">
                                   {/* Búsqueda de producto */}
                                   <div>
-                                    <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                                      Producto (SKU, nombre o
+                                    <label className="block text-xs font-medium text-slate-500">
+                                      Producto (código, nombre o
                                       código de barras)
                                     </label>
                                     <div className="relative mt-1">
@@ -839,12 +839,12 @@ export default function DevolucionesProveedorPage() {
                                         placeholder={
                                           loadingProductos
                                             ? "Cargando productos..."
-                                            : "Escanea o busca por SKU, nombre o código..."
+                                            : "Escanea o busca por código o nombre…"
                                         }
                                         disabled={
                                           loadingProductos
                                         }
-                                        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500/30"
+                                        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500/30"
                                       />
 
                                       {haySugerencias && (
@@ -883,7 +883,7 @@ export default function DevolucionesProveedorPage() {
                                                   {p.nombre}
                                                 </span>
                                                 {p.codigoBarras && (
-                                                  <span className="text-[11px] text-slate-500">
+                                                  <span className="text-xs text-slate-500">
                                                     Cód. barras:{" "}
                                                     {
                                                       p.codigoBarras
@@ -897,12 +897,12 @@ export default function DevolucionesProveedorPage() {
                                       )}
                                     </div>
                                     {errorProductos && (
-                                      <p className="mt-1 text-[11px] text-red-600">
+                                      <p className="mt-1 text-xs text-red-600">
                                         Error cargando productos.
                                       </p>
                                     )}
                                     {row.sku && (
-                                      <p className="mt-1 text-[11px] text-slate-600">
+                                      <p className="mt-1 text-xs text-slate-600">
                                         Producto
                                         seleccionado:{" "}
                                         <span className="font-mono">
@@ -917,13 +917,13 @@ export default function DevolucionesProveedorPage() {
 
                                   {/* Cantidad */}
                                   <div>
-                                    <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                                    <label className="block text-xs font-medium text-slate-500">
                                       Cantidad
                                     </label>
                                     <input
                                       type="number"
                                       min={1}
-                                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900 shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500/30"
+                                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900 shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500/30"
                                       placeholder="Cantidad"
                                       value={row.cantidad}
                                       onChange={(e) =>
@@ -968,7 +968,7 @@ export default function DevolucionesProveedorPage() {
                       <button
                         type="submit"
                         disabled={saving}
-                        className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+                        className="inline-flex items-center justify-center rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
                       >
                         {saving
                           ? "Guardando..."

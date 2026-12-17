@@ -1,4 +1,5 @@
 // src/pages/Proveedores.tsx
+import { X } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { http, getHttpErrorMessage } from "../lib/http";
 import { usePuedeEscribir } from "../app/auth";
@@ -204,7 +205,7 @@ const ProveedoresPage: React.FC = () => {
         {/* Encabezado */}
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-2xl font-bold text-slate-900">
               Proveedores
             </h2>
             <p className="text-sm text-slate-500">
@@ -217,7 +218,7 @@ const ProveedoresPage: React.FC = () => {
             <button
               type="button"
               onClick={openNewForm}
-              className="inline-flex items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
+              className="inline-flex items-center justify-center rounded-full bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
             >
               + Nuevo proveedor
             </button>
@@ -229,7 +230,7 @@ const ProveedoresPage: React.FC = () => {
           <div className="flex flex-1 items-center gap-2">
             <div className="relative flex-1">
               <input
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-marca-500"
                 placeholder="Buscar por nombre, RUT o email..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -240,7 +241,7 @@ const ProveedoresPage: React.FC = () => {
           <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+              className="h-4 w-4 rounded border-slate-300 text-marca-600 focus:ring-marca-500"
               checked={mostrarInactivos}
               onChange={(e) => setMostrarInactivos(e.target.checked)}
             />
@@ -293,7 +294,7 @@ const ProveedoresPage: React.FC = () => {
                       </td>
                       <td className="px-2 py-2 text-xs">
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                             p.activo
                               ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"
                               : "bg-slate-100 text-slate-500 ring-1 ring-slate-200"
@@ -307,7 +308,7 @@ const ProveedoresPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => openEditForm(p)}
-                            className="text-sky-700 hover:text-sky-900"
+                            className="text-marca-700 hover:text-marca-900"
                           >
                             Editar
                           </button>
@@ -344,7 +345,7 @@ const ProveedoresPage: React.FC = () => {
         <div className="fixed inset-0 z-40 flex">
           {/* Fondo oscurecido */}
           <div
-            className="flex-1 bg-slate-900/40"
+            className="flex-1 bg-black/50"
             onClick={closeForm}
           />
 
@@ -364,9 +365,7 @@ const ProveedoresPage: React.FC = () => {
                 type="button"
                 onClick={closeForm}
                 className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                ✕
-              </button>
+               aria-label="Cerrar"><X aria-hidden className="h-6 w-6" /></button>
             </div>
 
             {/* Mensaje de error */}
@@ -388,7 +387,7 @@ const ProveedoresPage: React.FC = () => {
                       Nombre *
                     </label>
                     <input
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                       value={form.nombre}
                       onChange={(e) =>
                         handleFormChange("nombre", e.target.value)
@@ -402,7 +401,7 @@ const ProveedoresPage: React.FC = () => {
                       RUT
                     </label>
                     <input
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                       placeholder="11.111.111-1"
                       value={form.rut}
                       onChange={(e) =>
@@ -417,7 +416,7 @@ const ProveedoresPage: React.FC = () => {
                     </label>
                     <input
                       type="email"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                       value={form.email}
                       onChange={(e) =>
                         handleFormChange("email", e.target.value)
@@ -430,7 +429,7 @@ const ProveedoresPage: React.FC = () => {
                       Teléfono
                     </label>
                     <input
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                       value={form.telefono}
                       onChange={(e) =>
                         handleFormChange("telefono", e.target.value)
@@ -443,7 +442,7 @@ const ProveedoresPage: React.FC = () => {
                       Dirección
                     </label>
                     <input
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                       value={form.direccion}
                       onChange={(e) =>
                         handleFormChange("direccion", e.target.value)
@@ -455,7 +454,7 @@ const ProveedoresPage: React.FC = () => {
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-marca-500"
                     checked={form.activo}
                     onChange={(e) =>
                       handleFormChange("activo", e.target.checked)
@@ -477,7 +476,7 @@ const ProveedoresPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                  className="rounded-full bg-primario px-4 py-1.5 text-xs font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
                 >
                   {saving
                     ? "Guardando..."

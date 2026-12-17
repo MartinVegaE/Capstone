@@ -1,4 +1,5 @@
 // src/pages/Products.tsx
+import { Download, FileSpreadsheet, Plus, Settings, X } from "lucide-react";
 import {
   Fragment,
   useMemo,
@@ -423,7 +424,7 @@ export default function ProductsPage() {
       return;
     }
     if (!form.sku.trim()) {
-      alert("El SKU es obligatorio.");
+      alert("El código es obligatorio.");
       return;
     }
     if (!form.proveedorId) {
@@ -626,11 +627,11 @@ export default function ProductsPage() {
         {/* Encabezado */}
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Inventario de productos
+            <h2 className="text-2xl font-bold text-slate-900">
+              Productos
             </h2>
             <p className="text-sm text-slate-500">
-              Mantén el catálogo al día, con proveedor, PPP (precio
+              Mantén el catálogo al día, con proveedor, costo promedio (precio
               promedio ponderado) y valor total de stock.
             </p>
           </div>
@@ -640,8 +641,8 @@ export default function ProductsPage() {
               onClick={() => openCsv("/reportes/ppp.csv")}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
             >
-              <span>📥</span>
-              <span>PPP actual (CSV)</span>
+              <Download aria-hidden className="h-4 w-4" />
+              <span>Descargar costo promedio actual</span>
             </button>
             <button
               type="button"
@@ -650,8 +651,8 @@ export default function ProductsPage() {
               }
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
             >
-              <span>📊</span>
-              <span>PPP histórico (CSV)</span>
+              <FileSpreadsheet aria-hidden className="h-4 w-4" />
+              <span>Descargar historial de costo promedio</span>
             </button>
             {puedeEscribir && (
               <>
@@ -660,15 +661,15 @@ export default function ProductsPage() {
                   onClick={() => setIsSubcatOpen(true)}
                   className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
                 >
-                  <span>⚙️</span>
+                  <Settings aria-hidden className="h-4 w-4" />
                   <span>Gestionar subcategorías</span>
                 </button>
                 <button
                   type="button"
                   onClick={openCreate}
-                  className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-600"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario"
                 >
-                  <span>＋</span>
+                  <Plus aria-hidden className="h-4 w-4" />
                   <span>Nuevo producto</span>
                 </button>
               </>
@@ -683,8 +684,8 @@ export default function ProductsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por SKU, nombre, proveedor, categoría o código de barras..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              placeholder="Buscar por código, nombre, proveedor, categoría o código de barras…"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
             />
           </div>
           {loadingProveedores && (
@@ -710,14 +711,14 @@ export default function ProductsPage() {
                 <th className="hidden px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 sm:table-cell">
                   Categoría
                 </th>
-                <th className="hidden px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 sm:table-cell">
+                <th className="hidden px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 2xl:table-cell">
                   Proveedor
                 </th>
                 <th className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Stock
                 </th>
                 <th className="hidden px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 sm:table-cell">
-                  Costo prom. (PPP)
+                  Costo promedio
                 </th>
                 <th className="hidden px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 sm:table-cell">
                   Total aprox.
@@ -786,7 +787,7 @@ export default function ProductsPage() {
                       key={p.id}
                       className="hover:bg-slate-50/60"
                     >
-                      <td className="whitespace-nowrap py-3 pl-4 pr-3 text-sm text-slate-900 sm:pl-6">
+                      <td className="min-w-56 py-3 pl-4 pr-3 text-sm text-slate-900 sm:pl-6">
                         <div className="flex items-center gap-3">
                           <img
                             src={p.imagenUrl || PLACEHOLDER_IMG}
@@ -818,19 +819,24 @@ export default function ProductsPage() {
                           </div>
                         )}
                       </td>
-                      <td className="hidden whitespace-nowrap px-3 py-3 text-sm text-slate-600 sm:table-cell">
+                      <td className="hidden whitespace-nowrap px-3 py-3 text-sm text-slate-600 2xl:table-cell">
                         {proveedorNombre}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-right text-sm">
                         <span
                           className={
                             isStockCritical
-                              ? "font-semibold text-red-600"
+                              ? "font-semibold text-amber-800"
                               : "text-slate-900"
                           }
                         >
                           {p.stock}
                         </span>
+                        {isStockCritical && (
+                          <span className="ml-2 inline-flex rounded-md bg-amber-50 px-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                            Stock bajo
+                          </span>
+                        )}
                       </td>
                       <td className="hidden whitespace-nowrap px-3 py-3 text-right text-sm text-slate-900 sm:table-cell">
                         {hasPPP && ppp !== null
@@ -884,7 +890,7 @@ export default function ProductsPage() {
           className="relative z-50"
           onClose={closePanel}
         >
-          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
 
           <div className="fixed inset-0 overflow-hidden">
             <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
@@ -912,9 +918,7 @@ export default function ProductsPage() {
                         type="button"
                         onClick={closePanel}
                         className="text-slate-400 hover:text-slate-600"
-                      >
-                        ✕
-                      </button>
+                       aria-label="Cerrar"><X aria-hidden className="h-6 w-6" /></button>
                     </div>
 
                     <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -925,7 +929,7 @@ export default function ProductsPage() {
                             Categoría
                           </label>
                           <select
-                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             value={form.categoriaCodigo}
                             onChange={(e) =>
                               handleCategoriaChange(e.target.value)
@@ -940,8 +944,8 @@ export default function ProductsPage() {
                               </option>
                             ))}
                           </select>
-                          <p className="mt-1 text-[11px] text-slate-500">
-                            El prefijo del SKU se toma de la
+                          <p className="mt-1 text-xs text-slate-500">
+                            El prefijo del código se toma de la
                             categoría (EXT / DET / ACF / FUN).
                           </p>
                         </div>
@@ -950,7 +954,7 @@ export default function ProductsPage() {
                             Subcategoría (opcional)
                           </label>
                           <select
-                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             value={form.subcategoriaId ?? ""}
                             onChange={(e) =>
                               setForm((prev) => ({
@@ -980,7 +984,7 @@ export default function ProductsPage() {
                               </option>
                             ))}
                           </select>
-                          <p className="mt-1 text-[11px] text-slate-500">
+                          <p className="mt-1 text-xs text-slate-500">
                             {!currentCategoria
                               ? "Primero selecciona una categoría."
                               : loadingSubcategorias
@@ -996,7 +1000,7 @@ export default function ProductsPage() {
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <label className="block text-xs font-medium text-slate-700">
-                            SKU
+                            Código
                           </label>
                           <input
                             type="text"
@@ -1007,7 +1011,7 @@ export default function ProductsPage() {
                                 sku: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
                         </div>
                         <div>
@@ -1023,7 +1027,7 @@ export default function ProductsPage() {
                                 nombre: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             required
                           />
                         </div>
@@ -1048,7 +1052,7 @@ export default function ProductsPage() {
                                 setProveedorSearch(e.target.value)
                               }
                               disabled={loadingProveedores}
-                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             />
                             {hayProveedoresSugeridos && (
                               <div className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -1069,7 +1073,7 @@ export default function ProductsPage() {
                                       {prov.nombre}
                                     </span>
                                     {prov.rut && (
-                                      <span className="text-[11px] text-slate-500">
+                                      <span className="text-xs text-slate-500">
                                         RUT: {prov.rut}
                                       </span>
                                     )}
@@ -1099,7 +1103,7 @@ export default function ProductsPage() {
                             </div>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="mt-1 text-xs text-slate-500">
                           Si el proveedor no aparece, primero créalo
                           en la sección{" "}
                           <span className="font-semibold">
@@ -1128,7 +1132,7 @@ export default function ProductsPage() {
                                     : Number(e.target.value),
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
                         </div>
                         <div>
@@ -1148,7 +1152,7 @@ export default function ProductsPage() {
                                     : Number(e.target.value),
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
                         </div>
                       </div>
@@ -1168,7 +1172,7 @@ export default function ProductsPage() {
                                 ubicacion: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
                         </div>
                         <div>
@@ -1184,7 +1188,7 @@ export default function ProductsPage() {
                                 codigoBarras: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
                         </div>
                       </div>
@@ -1204,9 +1208,9 @@ export default function ProductsPage() {
                             }))
                           }
                           placeholder="https://..."
-                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                         />
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="mt-1 text-xs text-slate-500">
                           Más adelante se puede cambiar a subida de
                           archivo; por ahora basta con una URL simple.
                         </p>
@@ -1224,7 +1228,7 @@ export default function ProductsPage() {
                       <button
                         type="submit"
                         disabled={saving}
-                        className="rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-600 disabled:opacity-60"
+                        className="rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario disabled:opacity-60"
                       >
                         {saving
                           ? "Guardando..."
@@ -1248,7 +1252,7 @@ export default function ProductsPage() {
           className="relative z-40"
           onClose={setIsSubcatOpen}
         >
-          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
           <div className="fixed inset-0 flex items-center justify-center p-4">
             <Transition.Child
               as={Fragment}
@@ -1272,7 +1276,7 @@ export default function ProductsPage() {
                       pueden reutilizar en productos.
                     </p>
                     {editingSubcat && (
-                      <p className="mt-1 text-[11px] text-rose-600">
+                      <p className="mt-1 text-xs text-marca-700">
                         Editando subcategoría:{" "}
                         <strong>{editingSubcat.nombre}</strong>.
                         Usa <strong>“Guardar cambios”</strong> para
@@ -1289,8 +1293,9 @@ export default function ProductsPage() {
                       resetSubcatForm();
                     }}
                     className="text-slate-400 hover:text-slate-600"
+                    aria-label="Cerrar"
                   >
-                    ✕
+                    <X aria-hidden className="h-6 w-6" />
                   </button>
                 </div>
 
@@ -1304,7 +1309,7 @@ export default function ProductsPage() {
                         Categoría
                       </label>
                       <select
-                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                         value={
                           subcatCategoriaId === ""
                             ? ""
@@ -1344,7 +1349,7 @@ export default function ProductsPage() {
                       </label>
                       <input
                         type="text"
-                        className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                        className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                         value={subcatNombre}
                         onChange={(e) =>
                           setSubcatNombre(e.target.value)
@@ -1375,7 +1380,7 @@ export default function ProductsPage() {
                         loadingCategorias ||
                         !!errorCategorias
                       }
-                      className="rounded-xl bg-rose-500 px-4 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-rose-600 disabled:opacity-60"
+                      className="rounded-xl bg-primario px-4 py-1.5 text-xs font-medium text-blanco shadow-sm hover:bg-primario disabled:opacity-60"
                     >
                       {savingSubcat
                         ? "Guardando..."
@@ -1412,14 +1417,14 @@ export default function ProductsPage() {
 
                       return (
                         <div key={catId}>
-                          <p className="mb-1 text-[11px] font-semibold text-slate-500">
+                          <p className="mb-1 text-xs font-semibold text-slate-500">
                             {header}
                           </p>
                           <ul className="flex flex-wrap gap-1.5">
                             {list.map((sc) => (
                               <li
                                 key={sc.id}
-                                className="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px]"
+                                className="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs"
                               >
                                 <button
                                   type="button"
@@ -1440,8 +1445,9 @@ export default function ProductsPage() {
                                   }
                                   className="text-red-500 hover:text-red-600"
                                   title="Eliminar subcategoría"
+                                  aria-label="Eliminar subcategoría"
                                 >
-                                  ✕
+                                  <X aria-hidden className="h-5 w-5" />
                                 </button>
                               </li>
                             ))}

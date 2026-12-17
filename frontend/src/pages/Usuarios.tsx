@@ -1,4 +1,5 @@
 // src/pages/Usuarios.tsx
+import { Plus, X } from "lucide-react";
 import {
   Fragment,
   useMemo,
@@ -8,6 +9,7 @@ import {
 import { Dialog, Transition } from "@headlessui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { http, getHttpErrorMessage } from "../lib/http";
+import { ROLE_LABELS } from "../app/auth";
 
 /* =========================
    Tipos
@@ -46,16 +48,10 @@ type UsuarioFormState = {
 const MIN_PASSWORD = 12;
 
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
-  { value: "ADMIN", label: "ADMIN · Administrador" },
-  {
-    value: "WAREHOUSE",
-    label: "WAREHOUSE · Bodega / Operación",
-  },
-  { value: "DRIVER", label: "DRIVER · Chofer" },
-  {
-    value: "SUPERVISOR",
-    label: "SUPERVISOR · Supervisor",
-  },
+  { value: "ADMIN", label: `${ROLE_LABELS.ADMIN}: todo, incluidos usuarios, obras y proveedores` },
+  { value: "WAREHOUSE", label: `${ROLE_LABELS.WAREHOUSE}: registra recepciones, salidas y devoluciones` },
+  { value: "DRIVER", label: `${ROLE_LABELS.DRIVER}: solo consulta` },
+  { value: "SUPERVISOR", label: `${ROLE_LABELS.SUPERVISOR}: solo consulta` },
 ];
 
 const emptyForm: UsuarioFormState = {
@@ -70,9 +66,9 @@ function formatDateTime(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString("es-CL", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -288,7 +284,7 @@ export default function UsuariosPage() {
         {/* Encabezado página */}
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-2xl font-bold text-slate-900">
               Usuarios del sistema
             </h2>
             <p className="text-sm text-slate-500">
@@ -299,9 +295,9 @@ export default function UsuariosPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
           >
-            <span>＋</span>
+            <Plus aria-hidden className="h-4 w-4" />
             <span>Nuevo usuario</span>
           </button>
         </div>
@@ -314,7 +310,7 @@ export default function UsuariosPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por email, rol, nombre o RUT..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
             />
           </div>
           {saving && (
@@ -325,7 +321,7 @@ export default function UsuariosPage() {
         </div>
 
         {/* Tabla de usuarios */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="min-w-full divide-y divide-slate-200">
             <thead className="bg-slate-50">
               <tr>
@@ -394,7 +390,7 @@ export default function UsuariosPage() {
 
                       {/* Rol */}
                       <td className="whitespace-nowrap px-3 py-3 text-sm text-slate-700">
-                        {u.role}
+                        {ROLE_LABELS[u.role] ?? u.role}
                       </td>
 
                       {/* Trabajador */}
@@ -471,7 +467,7 @@ export default function UsuariosPage() {
           className="relative z-50"
           onClose={closePanel}
         >
-          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
 
           <div className="fixed inset-0 overflow-hidden">
             <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
@@ -500,9 +496,7 @@ export default function UsuariosPage() {
                         type="button"
                         onClick={closePanel}
                         className="text-slate-400 hover:text-slate-600"
-                      >
-                        ✕
-                      </button>
+                       aria-label="Cerrar"><X aria-hidden className="h-6 w-6" /></button>
                     </div>
 
                     {/* Contenido panel */}
@@ -522,10 +516,10 @@ export default function UsuariosPage() {
                             }))
                           }
                           placeholder="usuario@empresa.cl"
-                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           required
                         />
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="mt-1 text-xs text-slate-500">
                           Debe ser único en el sistema; se usa para el
                           inicio de sesión.
                         </p>
@@ -545,7 +539,7 @@ export default function UsuariosPage() {
                                 .value as UserRole,
                             }))
                           }
-                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                         >
                           {ROLE_OPTIONS.map((r) => (
                             <option
@@ -556,7 +550,7 @@ export default function UsuariosPage() {
                             </option>
                           ))}
                         </select>
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="mt-1 text-xs text-slate-500">
                           Define qué puede hacer este usuario dentro
                           del sistema.
                         </p>
@@ -577,7 +571,7 @@ export default function UsuariosPage() {
                                 isActive: e.target.checked,
                               }))
                             }
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-marca-500"
                           />
                           <span>
                             Usuario activo (puede iniciar sesión)
@@ -602,7 +596,7 @@ export default function UsuariosPage() {
                                 password: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             placeholder={
                               editingUser
                                 ? "Déjalo vacío para no cambiarla"
@@ -624,7 +618,7 @@ export default function UsuariosPage() {
                                   e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
                         </div>
                       </div>
@@ -649,7 +643,7 @@ export default function UsuariosPage() {
                       <button
                         type="submit"
                         disabled={saving}
-                        className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                        className="rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
                       >
                         {saving
                           ? "Guardando..."

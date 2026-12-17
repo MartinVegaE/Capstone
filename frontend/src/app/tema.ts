@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 // Tema claro u oscuro. Mientras el usuario no elija, se sigue al sistema
-// operativo (lo resuelve el CSS); al elegir, se guarda en este navegador.
+// operativo; al elegir, se guarda en este navegador. El CSS lee data-theme.
 export type Tema = "claro" | "oscuro";
 
 const CLAVE = "fs-tema";
@@ -25,14 +25,13 @@ function marcarDocumento(tema: Tema) {
   document.documentElement.dataset.theme = tema === "oscuro" ? "dark" : "light";
 }
 
-// Se llama antes de montar React, para no mostrar un tema y luego el otro
-export function aplicarTemaGuardado() {
-  const tema = temaGuardado();
-  if (tema) marcarDocumento(tema);
-}
-
 function temaActual(): Tema {
   return temaGuardado() ?? (consultaOscuro()?.matches ? "oscuro" : "claro");
+}
+
+// Se llama antes de montar React, para no mostrar un tema y luego el otro
+export function aplicarTemaGuardado() {
+  marcarDocumento(temaActual());
 }
 
 export function useTema() {
@@ -43,7 +42,10 @@ export function useTema() {
     const consulta = consultaOscuro();
     if (!consulta) return;
     const alCambiar = () => {
-      if (!temaGuardado()) setTema(consulta.matches ? "oscuro" : "claro");
+      if (temaGuardado()) return;
+      const nuevo: Tema = consulta.matches ? "oscuro" : "claro";
+      marcarDocumento(nuevo);
+      setTema(nuevo);
     };
     consulta.addEventListener("change", alCambiar);
     return () => consulta.removeEventListener("change", alCambiar);

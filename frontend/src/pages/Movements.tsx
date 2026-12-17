@@ -1,4 +1,5 @@
 // src/pages/Movements.tsx
+import { Plus, Undo2 } from "lucide-react";
 import {
   Fragment,
   useMemo,
@@ -92,9 +93,9 @@ function formatDateShort(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("es-CL", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
@@ -118,14 +119,14 @@ function calcTotal(items: MovimientoItem[]) {
 function formatTipoLabel(tipo: string) {
   const t = (tipo || "").toUpperCase();
   if (t === "SALIDA") return "Salida";
-  if (t === "RETORNO") return "Retorno";
+  if (t === "RETORNO") return "Devolución";
   return tipo || "—";
 }
 
 function tipoBadgeClasses(tipo: string) {
   const t = (tipo || "").toUpperCase();
   if (t === "SALIDA") {
-    return "bg-rose-50 text-rose-700 border border-rose-100";
+    return "bg-rose-50 text-marca-700 border border-rose-100";
   }
   if (t === "RETORNO") {
     return "bg-emerald-50 text-emerald-700 border border-emerald-100";
@@ -135,8 +136,8 @@ function tipoBadgeClasses(tipo: string) {
 
 function filtroLabel(tipo: TipoFiltro) {
   if (tipo === "ALL") return "Salidas y devoluciones";
-  if (tipo === "SALIDA") return "Solo egresos (salidas)";
-  return "Solo devoluciones desde proyecto";
+  if (tipo === "SALIDA") return "Solo salidas a obra";
+  return "Solo devoluciones desde obra";
 }
 
 /* =========================
@@ -192,9 +193,13 @@ export default function MovementsPage() {
   const [tipoFiltro, setTipoFiltro] =
     useState<TipoFiltro>("ALL");
 
-  // Qué formulario está abierto: SALIDA (egreso) o RETORNO
-  const [activeForm, setActiveForm] =
-    useState<"SALIDA" | "RETORNO" | null>(null);
+  // Qué formulario está abierto: SALIDA o RETORNO. Desde el inicio se puede
+  // llegar con ?nuevo=salida o ?nuevo=retorno para abrirlo de inmediato.
+  const [activeForm, setActiveForm] = useState<"SALIDA" | "RETORNO" | null>(() => {
+    if (!puedeEscribir) return null;
+    const nuevo = new URLSearchParams(window.location.search).get("nuevo");
+    return nuevo === "salida" ? "SALIDA" : nuevo === "retorno" ? "RETORNO" : null;
+  });
   const isOpen = activeForm !== null;
 
   // Formulario común
@@ -380,7 +385,7 @@ export default function MovementsPage() {
     if (!activeForm) return;
 
     if (!selectedProyecto) {
-      alert("Debes seleccionar un proyecto.");
+      alert("Elige la obra.");
       return;
     }
 
@@ -398,7 +403,7 @@ export default function MovementsPage() {
 
     if (cleanedItems.length === 0) {
       alert(
-        "Debes agregar al menos un ítem con SKU y cantidad mayor a 0."
+        "Agrega al menos un producto con su código y una cantidad mayor a 0."
       );
       return;
     }
@@ -419,13 +424,13 @@ export default function MovementsPage() {
 
   const isSalidaForm = activeForm === "SALIDA";
   const slideTitle = isSalidaForm
-    ? "Nuevo egreso a proyecto"
-    : "Devolución desde proyecto";
+    ? "Nueva salida a obra"
+    : "Devolución desde obra";
   const slideSubtitle = isSalidaForm
-    ? "Registra un egreso de bodega hacia un proyecto o centro de costo. El costo se calcula con el PPP vigente."
-    : "Registra el retorno de materiales sobrantes desde el proyecto a la bodega. El sistema intentará usar el mismo costo al que salió.";
+    ? "Registra el material que sale de bodega hacia una obra. El costo se calcula con el costo promedio vigente."
+    : "Registra el material que vuelve de la obra a bodega. Se usa el mismo costo con el que salió.";
   const submitLabel = isSalidaForm
-    ? "Registrar egreso"
+    ? "Registrar salida"
     : "Registrar devolución";
 
   const badgeLabel = filtroLabel(tipoFiltro);
@@ -438,31 +443,31 @@ export default function MovementsPage() {
         {/* Encabezado + botones acción */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Salidas y devoluciones de proyecto
+            <h2 className="text-2xl font-bold text-slate-900">
+              Salidas y devoluciones de obra
             </h2>
             <p className="mt-1 max-w-2xl text-sm text-slate-500">
-              Registra egresos de bodega hacia proyectos y
-              devoluciones de material sobrante. El sistema mantiene
-              el PPP vigente y la trazabilidad por proyecto.
+              Registra el material que sale de bodega hacia cada obra
+              y el que vuelve. Cada movimiento queda con su obra, su costo
+              y quién lo hizo.
             </p>
           </div>
           <div className={`flex-col gap-2 sm:items-end ${puedeEscribir ? "flex" : "hidden"}`}>
             <button
               type="button"
               onClick={() => openForm("SALIDA")}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
             >
-              <span>＋</span>
-              <span>Nuevo egreso</span>
+              <Plus aria-hidden className="h-4 w-4" />
+              <span>Nueva salida a obra</span>
             </button>
             <button
               type="button"
               onClick={() => openForm("RETORNO")}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50"
             >
-              <span>↻</span>
-              <span>Devolución desde proyecto</span>
+              <Undo2 aria-hidden className="h-4 w-4" />
+              <span>Devolución desde obra</span>
             </button>
           </div>
         </div>
@@ -474,8 +479,8 @@ export default function MovementsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por proyecto, documento o SKU..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+              placeholder="Buscar por obra, documento o código…"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
             />
           </div>
 
@@ -533,14 +538,14 @@ export default function MovementsPage() {
             <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
               Últimos movimientos registrados
             </span>
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600">
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-marca-700">
               {badgeLabel}
             </span>
           </div>
 
           {isError && (
             <div className="p-4 text-sm text-red-600">
-              Error cargando movimientos de proyecto.
+              No se pudieron cargar los movimientos. Recarga la página para intentar de nuevo.
             </div>
           )}
 
@@ -560,7 +565,7 @@ export default function MovementsPage() {
                     Fecha
                   </th>
                   <th className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Proyecto
+                    Obra
                   </th>
                   <th className="px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Documento
@@ -618,7 +623,7 @@ export default function MovementsPage() {
                       </td>
                       <td className="whitespace-nowrap px-4 py-2 text-left">
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${tipoBadgeClasses(
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tipoBadgeClasses(
                             mov.tipo
                           )}`}
                         >
@@ -641,7 +646,7 @@ export default function MovementsPage() {
           className="relative z-50"
           onClose={closePanel}
         >
-          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
 
           <div className="fixed inset-0 overflow-hidden">
             <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
@@ -686,7 +691,7 @@ export default function MovementsPage() {
                       <div className="grid gap-4 md:grid-cols-3">
                         <div className="md:col-span-2">
                           <label className="block text-xs font-medium text-slate-700">
-                            Proyecto
+                            Obra
                           </label>
                           <div className="mt-1">
                             <div className="relative">
@@ -694,8 +699,8 @@ export default function MovementsPage() {
                                 type="text"
                                 placeholder={
                                   loadingProyectos
-                                    ? "Cargando proyectos..."
-                                    : "Busca proyecto por nombre..."
+                                    ? "Cargando obras…"
+                                    : "Busca la obra por nombre…"
                                 }
                                 value={proyectoSearch}
                                 onChange={(e) =>
@@ -704,7 +709,7 @@ export default function MovementsPage() {
                                   )
                                 }
                                 disabled={loadingProyectos}
-                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                               />
                               {hayProyectosSugeridos && (
                                 <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -733,14 +738,14 @@ export default function MovementsPage() {
 
                             {errorProyectos && (
                               <p className="mt-1 text-xs text-red-600">
-                                Error cargando proyectos.
+                                No se pudieron cargar las obras.
                               </p>
                             )}
 
                             {selectedProyecto && (
                               <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800">
                                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                  Proyecto seleccionado
+                                  Obra elegida
                                 </div>
                                 <div className="mt-1 font-medium">
                                   {selectedProyecto.nombre}
@@ -748,9 +753,9 @@ export default function MovementsPage() {
                               </div>
                             )}
                           </div>
-                          <p className="mt-1 text-[11px] text-slate-500">
-                            Si el proyecto no aparece, primero
-                            créalo en el módulo correspondiente.
+                          <p className="mt-1 text-xs text-slate-500">
+                            Si la obra no aparece, pide que la creen
+                            en Obras.
                           </p>
                         </div>
 
@@ -768,7 +773,7 @@ export default function MovementsPage() {
                                 )
                               }
                               placeholder="OC-123, GD-5..."
-                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             />
                           </div>
 
@@ -789,7 +794,7 @@ export default function MovementsPage() {
                                   ? "Ej: Envío a obra X..."
                                   : "Ej: Sobrantes devueltos desde obra X..."
                               }
-                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                             />
                           </div>
                         </div>
@@ -799,14 +804,14 @@ export default function MovementsPage() {
                       <div>
                         <div className="flex items-center justify-between">
                           <h3 className="text-sm font-semibold text-slate-900">
-                            Ítems del movimiento
+                            Productos
                           </h3>
                           <button
                             type="button"
                             onClick={handleAgregarItem}
-                            className="text-xs font-medium text-rose-600 hover:text-rose-700"
+                            className="text-xs font-medium text-marca-700 hover:text-marca-700"
                           >
-                            + Agregar ítem
+                            + Agregar otro producto
                           </button>
                         </div>
 
@@ -858,7 +863,7 @@ export default function MovementsPage() {
                                       }
                                       className="text-xs text-slate-500 hover:text-red-600"
                                     >
-                                      Eliminar ítem
+                                      Quitar
                                     </button>
                                   )}
                                 </div>
@@ -866,8 +871,8 @@ export default function MovementsPage() {
                                 <div className="mt-2 grid gap-3 md:grid-cols-4">
                                   {/* Búsqueda de producto (SKU, nombre, código de barras) */}
                                   <div className="md:col-span-2">
-                                    <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                                      Producto (SKU, nombre o
+                                    <label className="block text-xs font-medium text-slate-500">
+                                      Producto (código, nombre o
                                       código de barras)
                                     </label>
                                     <div className="relative mt-1">
@@ -884,12 +889,12 @@ export default function MovementsPage() {
                                         placeholder={
                                           loadingProductos
                                             ? "Cargando productos..."
-                                            : "Escanea o busca por SKU, nombre o código..."
+                                            : "Escanea o busca por código o nombre…"
                                         }
                                         disabled={
                                           loadingProductos
                                         }
-                                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                                       />
 
                                       {haySugerencias && (
@@ -928,7 +933,7 @@ export default function MovementsPage() {
                                                   {p.nombre}
                                                 </span>
                                                 {p.codigoBarras && (
-                                                  <span className="text-[11px] text-slate-500">
+                                                  <span className="text-xs text-slate-500">
                                                     Cód.
                                                     barras:{" "}
                                                     {
@@ -943,13 +948,13 @@ export default function MovementsPage() {
                                       )}
                                     </div>
                                     {errorProductos && (
-                                      <p className="mt-1 text-[11px] text-red-600">
+                                      <p className="mt-1 text-xs text-red-600">
                                         Error cargando productos.
                                       </p>
                                     )}
                                     {it.sku && (
-                                      <p className="mt-1 text-[11px] text-slate-500">
-                                        SKU seleccionado:{" "}
+                                      <p className="mt-1 text-xs text-slate-500">
+                                        Código elegido:{" "}
                                         <span className="font-mono">
                                           {it.sku}
                                         </span>
@@ -959,7 +964,7 @@ export default function MovementsPage() {
 
                                   {/* Nombre referencia */}
                                   <div className="md:col-span-1">
-                                    <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                                    <label className="block text-xs font-medium text-slate-500">
                                       Nombre (opcional)
                                     </label>
                                     <input
@@ -973,13 +978,13 @@ export default function MovementsPage() {
                                         )
                                       }
                                       placeholder="Solo referencia visual."
-                                      className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                                      className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                                     />
                                   </div>
 
                                   {/* Cantidad */}
                                   <div className="md:col-span-1">
-                                    <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                                    <label className="block text-xs font-medium text-slate-500">
                                       Cantidad
                                     </label>
                                     <input
@@ -993,7 +998,7 @@ export default function MovementsPage() {
                                           e.target.value
                                         )
                                       }
-                                      className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                                      className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                                     />
                                   </div>
                                 </div>
@@ -1031,7 +1036,7 @@ export default function MovementsPage() {
                       <button
                         type="submit"
                         disabled={saving}
-                        className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+                        className="inline-flex items-center justify-center rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
                       >
                         {saving ? "Guardando..." : submitLabel}
                       </button>

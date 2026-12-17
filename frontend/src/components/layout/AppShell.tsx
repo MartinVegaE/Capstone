@@ -1,249 +1,227 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  HardHat,
+  House,
+  KeyRound,
+  LogOut,
+  Menu,
+  Package,
+  Store,
+  Undo2,
+  UserCog,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { ROLE_LABELS, useAuth } from "../../app/auth";
+import { marcarMotivoSalida } from "../../lib/motivoSalida";
+import { TEXTOS } from "../../textos";
 import { SessionTimeoutManager } from "../session/SessionTimeoutManager";
 import { CambiarPasswordDialog } from "../session/CambiarPasswordDialog";
+import { SelectorTema } from "../ui/SelectorTema";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 import fpLogo from "../../assets/fp-icon.png";
 
-interface AppShellProps {
-  children: ReactNode;
+type Enlace = { to: string; label: string; icono: LucideIcon; corto?: string };
+
+const M = TEXTOS.menu;
+
+// Tareas del día a día: van primero en el menú y en la barra inferior del celular
+const PRINCIPALES: Enlace[] = [
+  { to: "/", label: M.inicio, icono: House },
+  { to: "/productos", label: M.productos, icono: Package },
+  { to: "/ingresos", label: M.recepciones, icono: ArrowDownToLine },
+  { to: "/movimientos", label: M.salidas, icono: ArrowUpFromLine, corto: M.salidasCorto },
+];
+
+function secundarios(esAdmin: boolean): Enlace[] {
+  return [
+    { to: "/DevolucionesProveedor", label: M.devolucionesProveedor, icono: Undo2 },
+    { to: "/centros-costo", label: M.obras, icono: HardHat },
+    { to: "/proveedores", label: M.proveedores, icono: Store },
+    ...(esAdmin ? [{ to: "/usuarios", label: M.usuarios, icono: UserCog }] : []),
+  ];
 }
 
-export default function AppShell({ children }: AppShellProps) {
+const claseEnlace = ({ isActive }: { isActive: boolean }) =>
+  `flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors ${
+    isActive
+      ? "bg-marca-50 font-semibold text-marca-700"
+      : "text-tinta-suave hover:bg-slate-100 hover:text-tinta"
+  }`;
+
+function ListaEnlaces({ enlaces, alElegir }: { enlaces: Enlace[]; alElegir?: () => void }) {
+  return (
+    <ul className="space-y-1">
+      {enlaces.map(({ to, label, icono: Icono }) => (
+        <li key={to}>
+          <NavLink to={to} end={to === "/"} className={claseEnlace} onClick={alElegir}>
+            <Icono aria-hidden className="h-5 w-5 shrink-0" />
+            {label}
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Marca() {
+  return (
+    <div className="flex items-center gap-3">
+      <img src={fpLogo} alt="" className="h-9 w-9 shrink-0" />
+      <div className="leading-tight">
+        <div className="font-titulo text-lg font-bold text-tinta">{TEXTOS.empresa}</div>
+        <div className="text-xs text-tinta-suave">{TEXTOS.sistema}</div>
+      </div>
+    </div>
+  );
+}
+
+export default function AppShell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
-  const [flowsOpen, setFlowsOpen] = useState(true);
-  const [passwordOpen, setPasswordOpen] = useState(false);
   const { pathname } = useLocation();
+  const [claveAbierta, setClaveAbierta] = useState(false);
+  const [masAbierto, setMasAbierto] = useState(false);
 
-  const baseLink =
-    "group flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
-  const inactiveLink =
-    "text-slate-200/80 hover:bg-white/10 hover:text-white";
-  const activeLink =
-    "bg-white/90 text-sky-700 shadow-sm shadow-sky-900/10";
+  const esAdmin = user?.role === "ADMIN";
+  const otros = secundarios(esAdmin);
+  // "Más" se marca activo cuando la pantalla actual no está en la barra inferior
+  const enMas = otros.some((e) => pathname.startsWith(e.to));
 
-  const nestedLink =
-    "group flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors";
+  const salir = () => {
+    marcarMotivoSalida("salida");
+    void logout();
+  };
 
-  const userInitial = user?.email?.charAt(0).toUpperCase() ?? "?";
+  const cuenta = user && (
+    <div className="space-y-1">
+      <div className="px-3 pb-2">
+        <div className="truncate text-sm font-semibold text-tinta" title={user.email}>
+          {user.email}
+        </div>
+        <div className="text-xs text-tinta-suave">{ROLE_LABELS[user.role] ?? user.role}</div>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setMasAbierto(false);
+          setClaveAbierta(true);
+        }}
+        className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-tinta-suave hover:bg-slate-100 hover:text-tinta"
+      >
+        <KeyRound aria-hidden className="h-5 w-5" />
+        {M.cambiarClave}
+      </button>
+      <SelectorTema className="w-full" />
+      <button
+        type="button"
+        onClick={salir}
+        className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm text-tinta-suave hover:bg-slate-100 hover:text-tinta"
+      >
+        <LogOut aria-hidden className="h-5 w-5" />
+        {M.cerrarSesion}
+      </button>
+    </div>
+  );
 
   return (
     <SessionTimeoutManager>
-      <div className="flex min-h-screen bg-slate-50">
-        {/* SIDEBAR */}
-        <aside className="hidden w-64 flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-slate-100 md:flex">
-          {/* Logo / Marca */}
-          <div className="flex h-16 items-center gap-3 border-b border-slate-800/70 px-5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-900/90 shadow-lg shadow-black/40">
-              {/* Icono */}
-              <img
-                src={fpLogo}
-                alt="Fire Prevention"
-                className="h-6 w-6"
-              />
-            </div>
-            <div>
-              <div className="text-sm font-semibold">
-                Fire Prevention
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Sistema de inventario
-              </div>
-            </div>
+      <div className="flex min-h-screen bg-fondo">
+        {/* Menú lateral (computador y tablet horizontal) */}
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-borde bg-hoja md:flex">
+          <div className="border-b border-borde px-4 py-4">
+            <Marca />
           </div>
-
-          {/* Navegación */}
-          <nav className="mt-4 flex-1 space-y-5 px-3 pb-4">
-            <div className="px-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Navegación
-            </div>
-
-            <div className="space-y-1">
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) =>
-                  `${baseLink} ${isActive ? activeLink : inactiveLink}`
-                }
-              >
-                <span className="text-base">🏠</span>
-                <span>Panel</span>
-              </NavLink>
-
-              <NavLink
-                to="/productos"
-                className={({ isActive }) =>
-                  `${baseLink} ${isActive ? activeLink : inactiveLink}`
-                }
-              >
-                <span className="text-base">📦</span>
-                <span>Inventario</span>
-              </NavLink>
-
-              <NavLink
-                to="/proveedores"
-                className={({ isActive }) =>
-                  `${baseLink} ${isActive ? activeLink : inactiveLink}`
-                }
-              >
-                <span className="text-base">👥</span>
-                <span>Proveedores</span>
-              </NavLink>
-
-              <NavLink
-                to="/centros-costo"
-                className={({ isActive }) =>
-                  `${baseLink} ${isActive ? activeLink : inactiveLink}`
-                }
-              >
-                <span className="text-base">📂</span>
-                <span>Centros de costo</span>
-              </NavLink>
-
-              {user?.role === "ADMIN" && (
-                <NavLink
-                  to="/usuarios"
-                  className={({ isActive }) =>
-                    `${baseLink} ${isActive ? activeLink : inactiveLink}`
-                  }
-                >
-                  <span className="text-base">🧑‍💻</span>
-                  <span>Usuarios</span>
-                </NavLink>
-              )}
-            </div>
-
-            <div className="mx-1 h-px bg-slate-800/60" />
-
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => setFlowsOpen((prev) => !prev)}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 hover:bg-white/10"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">🔁</span>
-                  <span>Ingresos, egresos y devoluciones</span>
-                </div>
-                <span
-                  className={`text-[10px] transition-transform ${
-                    flowsOpen ? "rotate-90" : ""
-                  }`}
-                >
-                  ▶
-                </span>
-              </button>
-
-              {flowsOpen && (
-                <div className="mt-1 space-y-1 pl-4">
-                  <NavLink
-                    to="/ingresos"
-                    className={({ isActive }) =>
-                      `${nestedLink} ${
-                        isActive ? activeLink : inactiveLink
-                      }`
-                    }
-                  >
-                    <span className="text-sm">📥</span>
-                    <span>Ingresos de compra</span>
-                  </NavLink>
-
-                  <NavLink
-                    to="/movimientos"
-                    className={({ isActive }) =>
-                      `${nestedLink} ${
-                        isActive ? activeLink : inactiveLink
-                      }`
-                    }
-                  >
-                    <span className="text-sm">📤</span>
-                    <span>Salidas y retornos de proyecto</span>
-                  </NavLink>
-
-                  <NavLink
-                    to="/DevolucionesProveedor"
-                    className={({ isActive }) =>
-                      `${nestedLink} ${
-                        isActive ? activeLink : inactiveLink
-                      }`
-                    }
-                  >
-                    <span className="text-sm">↩️</span>
-                    <span>Devoluciones a proveedor</span>
-                  </NavLink>
-                </div>
-              )}
-            </div>
+          <nav aria-label={M.navegacion} className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+            <ListaEnlaces enlaces={PRINCIPALES} />
+            <div className="h-px bg-borde" />
+            <ListaEnlaces enlaces={otros} />
           </nav>
-
-          <div className="mt-auto border-t border-slate-800/70 px-5 py-3 text-[11px] text-slate-500">
-            <div>© {new Date().getFullYear()} Fire Prevention</div>
-            <div className="text-[10px] text-slate-600">
-              Trazabilidad por PPP y proyectos.
-            </div>
-          </div>
+          <div className="border-t border-borde px-3 py-3">{cuenta}</div>
         </aside>
 
-        {/* CONTENIDO PRINCIPAL */}
-        <div className="flex min-h-screen flex-1 flex-col">
-          <header className="flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-3 shadow-sm backdrop-blur-md md:px-6">
-            <div>
-              <h1 className="text-base font-semibold text-slate-900 md:text-lg">
-                Panel de inventario
-              </h1>
-              <p className="text-xs text-slate-500 md:text-sm">
-                Control de stock, PPP y flujos entre bodegas, proyectos y
-                proveedores.
-              </p>
-            </div>
-
-            {user && (
-              <div className="flex items-center gap-3">
-                <div className="hidden text-right text-xs md:block">
-                  <div className="text-sm font-medium text-slate-900">
-                    {user.email}
-                  </div>
-                  <div className="text-[11px] uppercase tracking-wide text-slate-500">
-                    {ROLE_LABELS[user.role] ?? user.role}
-                  </div>
-                </div>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-600 text-xs font-semibold text-white shadow-sm">
-                  {userInitial}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPasswordOpen(true)}
-                  className="hidden rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 sm:inline-flex"
-                >
-                  Cambiar contraseña
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void logout()}
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-                >
-                  Cerrar sesión
-                </button>
-              </div>
-            )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Barra superior (celular) */}
+          <header className="sticky top-0 z-30 flex items-center justify-between border-b border-borde bg-hoja px-4 py-2 md:hidden">
+            <Marca />
           </header>
 
-          <CambiarPasswordDialog
-            abierto={passwordOpen}
-            onCerrar={() => setPasswordOpen(false)}
-          />
-
-          <main className="flex-1 px-4 py-4 md:px-6 md:py-6">
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
-              <div className="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm md:p-6">
-                <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
-              </div>
+          <main className="flex-1 px-3 pt-3 pb-28 sm:px-4 md:px-6 md:py-6">
+            <div className="mx-auto w-full max-w-7xl rounded-lg border border-borde bg-hoja p-3 shadow-sm sm:p-4 md:p-6">
+              <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
             </div>
           </main>
         </div>
+
+        {/* Barra inferior (celular): las 4 tareas principales y "Más" */}
+        <nav
+          aria-label={M.navegacion}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-borde bg-hoja pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <ul className="grid grid-cols-5">
+            {PRINCIPALES.map(({ to, label, corto, icono: Icono }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  end={to === "/"}
+                  className={({ isActive }) =>
+                    `flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-xs ${
+                      isActive ? "font-semibold text-marca-700" : "text-tinta-suave"
+                    }`
+                  }
+                >
+                  <Icono aria-hidden className="h-6 w-6" />
+                  {corto ?? label}
+                </NavLink>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                onClick={() => setMasAbierto(true)}
+                aria-label={M.abrirMenu}
+                className={`flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-xs ${
+                  enMas ? "font-semibold text-marca-700" : "text-tinta-suave"
+                }`}
+              >
+                <Menu aria-hidden className="h-6 w-6" />
+                {M.mas}
+              </button>
+            </li>
+          </ul>
+        </nav>
+
+        {/* Hoja "Más" (celular) */}
+        <Dialog open={masAbierto} onClose={() => setMasAbierto(false)} className="relative z-50 md:hidden">
+          <div className="fixed inset-0 bg-black/50" aria-hidden />
+          <div className="fixed inset-x-0 bottom-0">
+            <DialogPanel className="max-h-[85vh] overflow-y-auto rounded-t-xl border-t border-borde bg-hoja px-3 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <div className="mb-2 flex items-center justify-between px-3">
+                <DialogTitle className="font-titulo text-xl font-bold text-tinta">{M.mas}</DialogTitle>
+                <button
+                  type="button"
+                  onClick={() => setMasAbierto(false)}
+                  aria-label={M.cerrarMenu}
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-tinta-suave hover:bg-slate-100"
+                >
+                  <X aria-hidden className="h-6 w-6" />
+                </button>
+              </div>
+              <nav aria-label={M.navegacion}>
+                <ListaEnlaces enlaces={otros} alElegir={() => setMasAbierto(false)} />
+              </nav>
+              <div className="my-3 h-px bg-borde" />
+              {cuenta}
+            </DialogPanel>
+          </div>
+        </Dialog>
+
+        <CambiarPasswordDialog abierto={claveAbierta} onCerrar={() => setClaveAbierta(false)} />
       </div>
     </SessionTimeoutManager>
   );

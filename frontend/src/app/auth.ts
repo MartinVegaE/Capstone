@@ -10,7 +10,7 @@ export interface User {
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: "Administrador",
-  WAREHOUSE: "Bodega",
+  WAREHOUSE: "Bodeguero",
   DRIVER: "Chofer",
   SUPERVISOR: "Supervisor",
 };

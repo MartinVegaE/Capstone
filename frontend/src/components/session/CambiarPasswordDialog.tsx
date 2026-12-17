@@ -53,10 +53,10 @@ export function CambiarPasswordDialog({ abierto, onCerrar }: Props) {
   }
 
   const campo =
-    "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500";
+    "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
@@ -76,7 +76,7 @@ export function CambiarPasswordDialog({ abierto, onCerrar }: Props) {
               <button
                 type="button"
                 onClick={cerrar}
-                className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-sky-700"
+                className="rounded-lg bg-primario px-3 py-1.5 text-xs font-medium text-blanco shadow-sm hover:bg-primario-hover"
               >
                 Listo
               </button>
@@ -141,7 +141,7 @@ export function CambiarPasswordDialog({ abierto, onCerrar }: Props) {
               <button
                 type="submit"
                 disabled={guardando}
-                className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-sky-700 disabled:opacity-60"
+                className="rounded-lg bg-primario px-3 py-1.5 text-xs font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
               >
                 {guardando ? "Guardando..." : "Cambiar contraseña"}
               </button>

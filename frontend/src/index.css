@@ -1,19 +1,151 @@
 @import "tailwindcss";
 
-/* ===== Reseteo de límites heredados (Vite/App.css) ===== */
-html, body, #root { height: 100%; }
-#root { max-width: none !important; margin: 0 !important; padding: 0 !important; }
-main { width: 100% !important; max-width: none !important; }
-section { width: 100% !important; max-width: none !important; }
+/* ==========================================================================
+   Sistema visual de Fire Stock
+   - Un solo color de acción: el azul del logo de Fire Prevention (#285890 → #3880C0).
+   - Texto base de 16 px y tipografía Atkinson Hyperlegible (pensada para baja visión).
+   - Tema claro y oscuro: el oscuro redefine las mismas variables, así todas las
+     pantallas cambian sin clases "dark:" repartidas por el código.
+   ========================================================================== */
 
-/* Si existe alguna clase "container", "wrapper" o "content" que limite ancho */
-.container, .wrapper, .content, .shell {
-  max-width: none !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-titulo: "Barlow Condensed", "Atkinson Hyperlegible Next Variable", ui-sans-serif, sans-serif;
+
+  /* Tamaños: el más chico es 14 px y el texto de formularios y tablas, 16 px
+     (además evita que el iPhone haga zoom al tocar un campo). */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.6rem;
+
+  /* Azul de la marca */
+  --color-marca-50: #eef4fb;
+  --color-marca-100: #d9e6f5;
+  --color-marca-200: #b6cdea;
+  --color-marca-300: #86acd9;
+  --color-marca-400: #5a8fca;
+  --color-marca-500: #3880c0;
+  --color-marca-600: #2f6aa8;
+  --color-marca-700: #285890;
+  --color-marca-800: #224a78;
+  --color-marca-900: #1d3d62;
+  --color-marca-950: #13283f;
+
+  /* Roles de color (cambian con el tema) */
+  --color-fondo: #f3f6fa;
+  --color-hoja: #ffffff;
+  --color-tinta: #0f172a;
+  --color-tinta-suave: #475569;
+  --color-borde: #d5dde8;
+  --color-foco: #3880c0;
+  --color-primario: #285890;
+  --color-primario-hover: #1d3d62;
+  --color-blanco: #ffffff;
 }
 
-/* Fondo y color base (en la capa base, para que las utilidades de Tailwind puedan sobrescribirlos) */
+/* --------------------------------------------------------------------------
+   Tema oscuro: se activa con data-theme="dark" en <html> (lo pone app/tema.ts
+   según la elección del usuario o, si no eligió, según su sistema operativo).
+   -------------------------------------------------------------------------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-fondo: #0b1220;
+  --color-hoja: #121b2b;
+  --color-tinta: #eef2f7;
+  --color-tinta-suave: #b1bdcd;
+  --color-borde: #2b3a52;
+  --color-foco: #6ea3dc;
+  --color-primario: #2f6aa8;
+  --color-primario-hover: #285890;
+
+  /* "Blanco" como fondo de tarjetas y campos pasa a ser la hoja oscura */
+  --color-white: #121b2b;
+
+  /* Grises invertidos: lo que era fondo suave pasa a oscuro y el texto a claro */
+  --color-slate-50: #162033;
+  --color-slate-100: #1b2740;
+  --color-slate-200: #263349;
+  --color-slate-300: #334462;
+  --color-slate-400: #7d8ba1;
+  --color-slate-500: #9aa8bc;
+  --color-slate-600: #b1bdcd;
+  --color-slate-700: #c8d2df;
+  --color-slate-800: #dde4ee;
+  --color-slate-900: #eef2f7;
+  --color-slate-950: #f8fafc;
+
+  /* Fondos de aviso como velo del color, y su texto en versión clara */
+  --color-red-50: color-mix(in oklab, #ef4444 14%, transparent);
+  --color-red-100: color-mix(in oklab, #ef4444 22%, transparent);
+  --color-red-200: color-mix(in oklab, #ef4444 40%, transparent);
+  --color-red-600: #fca5a5;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+
+  --color-rose-50: color-mix(in oklab, #f43f5e 14%, transparent);
+  --color-rose-100: color-mix(in oklab, #f43f5e 22%, transparent);
+  --color-rose-200: color-mix(in oklab, #f43f5e 40%, transparent);
+  --color-rose-600: #fda4af;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+
+  --color-emerald-50: color-mix(in oklab, #10b981 14%, transparent);
+  --color-emerald-100: color-mix(in oklab, #10b981 22%, transparent);
+  --color-emerald-200: color-mix(in oklab, #10b981 40%, transparent);
+  --color-emerald-600: #6ee7b7;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+
+  --color-amber-50: color-mix(in oklab, #f59e0b 14%, transparent);
+  --color-amber-100: color-mix(in oklab, #f59e0b 22%, transparent);
+  --color-amber-200: color-mix(in oklab, #f59e0b 40%, transparent);
+  --color-amber-600: #fcd34d;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+
+  --color-marca-50: color-mix(in oklab, #3880c0 14%, transparent);
+  --color-marca-100: color-mix(in oklab, #3880c0 24%, transparent);
+  --color-marca-200: color-mix(in oklab, #3880c0 42%, transparent);
+  --color-marca-600: #8fb6e3;
+  --color-marca-700: #a9c7ea;
+  --color-marca-800: #c4d9f1;
+  --color-marca-900: #dbe8f6;
+}
+
 @layer base {
-  body { background: #f8fafc; color: #0f172a; }
+  html, body, #root { min-height: 100%; }
+
+  body {
+    background: var(--color-fondo);
+    color: var(--color-tinta);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-titulo);
+    letter-spacing: 0.01em;
+  }
+
+  /* Foco visible y del mismo color en todo el sistema */
+  :focus-visible {
+    outline: 3px solid var(--color-foco);
+    outline-offset: 2px;
+  }
+
+  /* Los campos heredan el color del tema (incluidos los nativos de fecha y listas) */
+  input, select, textarea {
+    color: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

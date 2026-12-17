@@ -122,9 +122,9 @@ function formatDateShort(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("es-CL", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
@@ -191,7 +191,10 @@ async function fetchSubcategorias(): Promise<Subcategoria[]> {
 export default function IngresosPage() {
   const queryClient = useQueryClient();
   const puedeEscribir = usePuedeEscribir();
-  const [nuevoAbierto, setNuevoAbierto] = useState(false);
+  // Desde el inicio se llega con ?nuevo=1 para abrir el formulario de inmediato
+  const [nuevoAbierto, setNuevoAbierto] = useState(
+    () => puedeEscribir && new URLSearchParams(window.location.search).get("nuevo") === "1",
+  );
 
   // Listado de ingresos
   const { data, isLoading, isError } = useQuery({
@@ -306,7 +309,7 @@ export default function IngresosPage() {
 
       if (cleanedItems.length === 0) {
         throw new Error(
-          "Debes agregar al menos un ítem válido (SKU, nombre, cantidad y costo)."
+          "Agrega al menos un producto con código, nombre, cantidad y costo."
         );
       }
 
@@ -583,11 +586,11 @@ export default function IngresosPage() {
       {/* Header de la página */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
-            Ingresos de compra
+          <h2 className="text-2xl font-bold text-slate-900">
+            Recepciones de material
           </h2>
           <p className="text-sm text-slate-500">
-            Registra compras a proveedores y actualiza el PPP de
+            Registra el material que llega de los proveedores y actualiza el costo promedio de
             los productos.
           </p>
         </div>
@@ -598,9 +601,9 @@ export default function IngresosPage() {
               resetForm();
               setNuevoAbierto(true);
             }}
-            className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+            className="inline-flex items-center justify-center rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
           >
-            + Nuevo ingreso
+            + Nueva recepción
           </button>
         )}
       </div>
@@ -608,24 +611,24 @@ export default function IngresosPage() {
       {/* Tabla de ingresos */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-4 py-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-          Últimos ingresos
+          Últimas recepciones
         </div>
 
         {isLoading && (
           <div className="p-4 text-sm text-slate-500">
-            Cargando ingresos...
+            Cargando recepciones…
           </div>
         )}
 
         {isError && !isLoading && (
           <div className="p-4 text-sm text-red-600">
-            Error cargando ingresos.
+            No se pudieron cargar las recepciones. Recarga la página para intentar de nuevo.
           </div>
         )}
 
         {!isLoading && !isError && ingresos.length === 0 && (
           <div className="p-4 text-sm text-slate-500">
-            Aún no hay ingresos registrados.
+            Aún no hay recepciones registradas.
           </div>
         )}
 
@@ -696,17 +699,17 @@ export default function IngresosPage() {
 
       {/* Drawer de nuevo ingreso */}
       {nuevoAbierto && (
-        <div className="fixed inset-0 z-40 flex items-stretch justify-end bg-black/20 backdrop-blur-sm">
+        <div className="fixed inset-0 z-40 flex items-stretch justify-end bg-black/50 backdrop-blur-sm">
           <div className="h-full w-full max-w-3xl transform bg-white shadow-2xl transition">
             {/* Header drawer */}
             <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Nuevo ingreso de compra
+                  Nueva recepción de material
                 </h2>
                 <p className="text-sm text-slate-500">
-                  Selecciona un proveedor ya registrado y completa
-                  los ítems a ingresar.
+                  Elige el proveedor y agrega los productos
+                  que llegaron, con su cantidad y costo.
                 </p>
               </div>
               <button
@@ -729,7 +732,7 @@ export default function IngresosPage() {
               {/* Proveedor / tipo doc */}
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+                  <label className="block text-xs font-medium text-slate-500">
                     Proveedor
                   </label>
                   <div className="mt-1">
@@ -741,7 +744,7 @@ export default function IngresosPage() {
                         onChange={(e) =>
                           setProveedorSearch(e.target.value)
                         }
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                       />
                       {/* Dropdown sugerencias */}
                       {hayProveedoresSugeridos && (
@@ -792,7 +795,7 @@ export default function IngresosPage() {
                 </div>
 
                 <div className="md:col-span-1">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+                  <label className="block text-xs font-medium text-slate-500">
                     Tipo de documento
                   </label>
                   <select
@@ -800,7 +803,7 @@ export default function IngresosPage() {
                     onChange={(e) =>
                       setTipoDocumento(e.target.value)
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                   >
                     {TIPO_DOC_OPCIONES.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -816,7 +819,7 @@ export default function IngresosPage() {
                       </div>
                       <div>{bodegaPrincipal.nombre}</div>
                       {bodegaPrincipal.codigo && (
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {bodegaPrincipal.codigo}
                         </div>
                       )}
@@ -828,7 +831,7 @@ export default function IngresosPage() {
               {/* Documento / observación */}
               <div className="mt-5 grid gap-4 md:grid-cols-3">
                 <div className="md:col-span-1">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+                  <label className="block text-xs font-medium text-slate-500">
                     Número de documento
                   </label>
                   <input
@@ -838,12 +841,12 @@ export default function IngresosPage() {
                       setNumeroDocumento(e.target.value)
                     }
                     placeholder="F-1001"
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                   />
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+                  <label className="block text-xs font-medium text-slate-500">
                     Observación (opcional)
                   </label>
                   <input
@@ -852,8 +855,8 @@ export default function IngresosPage() {
                     onChange={(e) =>
                       setObservacion(e.target.value)
                     }
-                    placeholder="Ej: Reposición por proyecto X..."
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    placeholder="Ej: reposición para la obra X"
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                   />
                 </div>
               </div>
@@ -862,14 +865,14 @@ export default function IngresosPage() {
               <div className="mt-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Ítems del ingreso
+                    Productos recibidos
                   </h3>
                   <button
                     type="button"
                     onClick={handleAgregarItem}
-                    className="text-xs font-medium text-sky-600 hover:text-sky-700"
+                    className="text-xs font-medium text-marca-600 hover:text-marca-700"
                   >
-                    + Agregar ítem
+                    + Agregar otro producto
                   </button>
                 </div>
 
@@ -904,7 +907,7 @@ export default function IngresosPage() {
                               }
                               className="text-xs text-slate-500 hover:text-red-600"
                             >
-                              Eliminar ítem
+                              Quitar
                             </button>
                           )}
                         </div>
@@ -921,8 +924,8 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              placeholder="Buscar producto por SKU o nombre..."
-                              className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/40"
+                              placeholder="Buscar producto por código o nombre…"
+                              className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500/40"
                             />
                             <button
                               type="button"
@@ -932,7 +935,7 @@ export default function IngresosPage() {
                                   it.searchTerm
                                 )
                               }
-                              className="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+                              className="rounded-lg bg-primario px-2.5 py-1 text-xs font-medium text-blanco hover:bg-primario-hover disabled:opacity-60"
                               disabled={!!it.searchLoading}
                             >
                               {it.searchLoading
@@ -941,7 +944,7 @@ export default function IngresosPage() {
                             </button>
                           </div>
                           {it.searchError && (
-                            <p className="mt-1 text-[11px] text-red-600">
+                            <p className="mt-1 text-xs text-red-600">
                               {it.searchError}
                             </p>
                           )}
@@ -964,7 +967,7 @@ export default function IngresosPage() {
                                       {p.sku} · {p.nombre}
                                     </span>
                                     {p.categoriaCodigo && (
-                                      <span className="text-[11px] text-slate-500">
+                                      <span className="text-xs text-slate-500">
                                         {p.categoriaCodigo}
                                         {p.subcategoriaId
                                           ? ` · subcat #${p.subcategoriaId}`
@@ -980,8 +983,8 @@ export default function IngresosPage() {
                         <div className="mt-2 grid gap-3 md:grid-cols-6">
                           {/* SKU */}
                           <div className="md:col-span-1">
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                              SKU
+                            <label className="block text-xs font-medium text-slate-500">
+                              Código
                             </label>
                             <input
                               type="text"
@@ -993,13 +996,13 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                             />
                           </div>
 
                           {/* Nombre producto */}
                           <div className="md:col-span-2">
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                            <label className="block text-xs font-medium text-slate-500">
                               Nombre del producto
                             </label>
                             <input
@@ -1012,13 +1015,13 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                             />
                           </div>
 
                           {/* Cantidad */}
                           <div className="md:col-span-1">
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                            <label className="block text-xs font-medium text-slate-500">
                               Cantidad
                             </label>
                             <input
@@ -1032,13 +1035,13 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                             />
                           </div>
 
                           {/* Categoría */}
                           <div className="md:col-span-1">
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                            <label className="block text-xs font-medium text-slate-500">
                               Categoría
                             </label>
                             <select
@@ -1049,7 +1052,7 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                             >
                               <option value="">
                                 Seleccionar...
@@ -1064,7 +1067,7 @@ export default function IngresosPage() {
                               ))}
                             </select>
                             {errorCategorias && (
-                              <p className="mt-1 text-[11px] text-red-600">
+                              <p className="mt-1 text-xs text-red-600">
                                 Error cargando categorías.
                               </p>
                             )}
@@ -1072,7 +1075,7 @@ export default function IngresosPage() {
 
                           {/* Subcategoría */}
                           <div className="md:col-span-1">
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                            <label className="block text-xs font-medium text-slate-500">
                               Subcategoría
                             </label>
                             <select
@@ -1085,7 +1088,7 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                               disabled={
                                 !cat ||
                                 loadingSubcategorias ||
@@ -1106,7 +1109,7 @@ export default function IngresosPage() {
                                 </option>
                               ))}
                             </select>
-                            <p className="mt-1 text-[11px] text-slate-500">
+                            <p className="mt-1 text-xs text-slate-500">
                               {!cat
                                 ? "Primero selecciona una categoría."
                                 : loadingSubcategorias
@@ -1121,7 +1124,7 @@ export default function IngresosPage() {
                         <div className="mt-3 grid gap-3 md:grid-cols-3">
                           {/* Costo unitario */}
                           <div>
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                            <label className="block text-xs font-medium text-slate-500">
                               Costo unitario
                             </label>
                             <input
@@ -1135,13 +1138,13 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                             />
                           </div>
 
                           {/* Stock mínimo */}
                           <div>
-                            <label className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                            <label className="block text-xs font-medium text-slate-500">
                               Stock mínimo (crítico)
                             </label>
                             <input
@@ -1155,7 +1158,7 @@ export default function IngresosPage() {
                                   e.target.value
                                 )
                               }
-                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:border-marca-500 focus:outline-none focus:ring-2 focus:ring-marca-500/20"
                             />
                           </div>
                         </div>
@@ -1184,18 +1187,18 @@ export default function IngresosPage() {
                     crearIngresoMutation.mutate()
                   }
                   disabled={crearIngresoMutation.isPending}
-                  className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 disabled:opacity-60"
+                  className="inline-flex items-center justify-center rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
                 >
                   {crearIngresoMutation.isPending
                     ? "Guardando..."
-                    : "Registrar ingreso"}
+                    : "Registrar recepción"}
                 </button>
               </div>
 
               {crearIngresoMutation.isError && (
                 <div className="mt-2 text-sm text-red-600">
                   {(crearIngresoMutation.error as Error)
-                    ?.message || "Error al registrar ingreso"}
+                    ?.message || "No se pudo registrar la recepción"}
                 </div>
               )}
             </div>

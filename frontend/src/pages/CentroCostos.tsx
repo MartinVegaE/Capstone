@@ -1,4 +1,5 @@
 // src/pages/CentroCostos.tsx
+import { CircleCheck, CircleMinus, Download, Plus, X } from "lucide-react";
 import {
   Fragment,
   useMemo,
@@ -54,9 +55,9 @@ function formatDateShort(iso?: string | null): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("es-CL", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
@@ -187,7 +188,7 @@ export default function CentroCostosPage() {
 
     if (!form.nombre.trim()) {
       alert(
-        "El nombre del centro de costo / proyecto es obligatorio.",
+        "Escribe el nombre de la obra.",
       );
       return;
     }
@@ -224,7 +225,8 @@ export default function CentroCostosPage() {
 
   async function handleDelete(p: Proyecto) {
     const ok = window.confirm(
-      `¿Seguro que quieres eliminar el centro de costo/proyecto "${p.nombre}"?\n` +
+      `¿Seguro que quieres eliminar la obra "${p.nombre}"?
+` +
         "Si tiene movimientos asociados, el sistema podría bloquear la eliminación.",
     );
     if (!ok) return;
@@ -272,12 +274,12 @@ export default function CentroCostosPage() {
         {/* Encabezado */}
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Centros de costo por proyecto
+            <h2 className="text-2xl font-bold text-slate-900">
+              Obras
             </h2>
             <p className="text-sm text-slate-500">
-              Define y gestiona los centros de costo asociados a cada
-              proyecto. Estos se usan luego en los movimientos de stock.
+              Cada obra tiene su código (por ejemplo P-001). Las salidas
+              y devoluciones de material se registran contra una obra.
             </p>
           </div>
 
@@ -287,18 +289,18 @@ export default function CentroCostosPage() {
               onClick={handleExportCentrosCsv}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
             >
-              <span>⬇</span>
-              <span>Exportar CSV</span>
+              <Download aria-hidden className="h-4 w-4" />
+              <span>Descargar planilla</span>
             </button>
 
             {puedeEscribir && (
               <button
                 type="button"
                 onClick={openCreate}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+                className="inline-flex items-center gap-2 rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
               >
-                <span>＋</span>
-                <span>Nuevo centro de costo</span>
+                <Plus aria-hidden className="h-4 w-4" />
+                <span>Nueva obra</span>
               </button>
             )}
           </div>
@@ -312,7 +314,7 @@ export default function CentroCostosPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nombre, código o descripción..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
             />
           </div>
 
@@ -324,13 +326,13 @@ export default function CentroCostosPage() {
                 onChange={(e) =>
                   setSoloActivos(e.target.checked)
                 }
-                className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                className="h-4 w-4 rounded border-slate-300 text-marca-600 focus:ring-marca-500"
               />
               <span>Mostrar solo activos</span>
             </label>
             {isLoading && (
               <span className="text-slate-400">
-                Cargando centros de costo...
+                Cargando obras…
               </span>
             )}
           </div>
@@ -340,11 +342,11 @@ export default function CentroCostosPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {isLoading ? (
             <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
-              Cargando centros de costo...
+              Cargando obras…
             </div>
           ) : !filtered || filtered.length === 0 ? (
             <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-6 text-sm text-slate-500">
-              Aún no hay centros de costo configurados. Crea uno con el
+              Aún no hay obras. Crea la primera con el
               botón{" "}
               <span className="font-semibold">
                 “Nuevo centro de costo”
@@ -382,22 +384,20 @@ export default function CentroCostosPage() {
                       toggleActivoMutation.isPending
                     }
                     className={
-                      "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold shadow-sm " +
+                      "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold shadow-sm " +
                       (p.activo
                         ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                         : "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200")
                     }
                   >
-                    <span aria-hidden>
-                      {p.activo ? "✅" : "⛔"}
-                    </span>
+                    {p.activo ? <CircleCheck aria-hidden className="h-4 w-4" /> : <CircleMinus aria-hidden className="h-4 w-4" />}
                     <span>
                       {p.activo ? "Activo" : "Inactivo"}
                     </span>
                   </button>
                 </div>
 
-                <div className="mt-3 space-y-1 text-[11px] text-slate-600">
+                <div className="mt-3 space-y-1 text-xs text-slate-600">
                   <div>
                     <span className="font-medium">
                       Movimientos:
@@ -448,7 +448,7 @@ export default function CentroCostosPage() {
           className="relative z-50"
           onClose={closePanel}
         >
-          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
 
           <div className="fixed inset-0 overflow-hidden">
             <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
@@ -469,16 +469,14 @@ export default function CentroCostosPage() {
                     <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                       <Dialog.Title className="text-sm font-semibold text-slate-900">
                         {editing
-                          ? "Editar centro de costo / proyecto"
-                          : "Nuevo centro de costo / proyecto"}
+                          ? "Editar obra"
+                          : "Nueva obra"}
                       </Dialog.Title>
                       <button
                         type="button"
                         onClick={closePanel}
                         className="text-slate-400 hover:text-slate-600"
-                      >
-                        ✕
-                      </button>
+                       aria-label="Cerrar"><X aria-hidden className="h-6 w-6" /></button>
                     </div>
 
                     <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm">
@@ -497,10 +495,10 @@ export default function CentroCostosPage() {
                                 nombre: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
-                          <p className="mt-1 text-[11px] text-slate-500">
-                            Nombre del proyecto / centro de costo.
+                          <p className="mt-1 text-xs text-slate-500">
+                            Nombre de la obra.
                           </p>
                         </div>
                         <div>
@@ -516,9 +514,9 @@ export default function CentroCostosPage() {
                                 codigo: e.target.value,
                               }))
                             }
-                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                           />
-                          <p className="mt-1 text-[11px] text-slate-500">
+                          <p className="mt-1 text-xs text-slate-500">
                             Código contable o identificador de centro
                             de costo.
                           </p>
@@ -539,8 +537,8 @@ export default function CentroCostosPage() {
                             }))
                           }
                           rows={3}
-                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                          placeholder="Ej: Proyecto mantención planta X, centro de costo 1234..."
+                          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
+                          placeholder="Ej: mantención planta X"
                         />
                       </div>
 
@@ -561,7 +559,7 @@ export default function CentroCostosPage() {
                             className={
                               "rounded-full px-3 py-1 text-xs font-medium " +
                               (form.activo
-                                ? "bg-emerald-600 text-white"
+                                ? "bg-primario text-blanco"
                                 : "bg-slate-100 text-slate-600")
                             }
                           >
@@ -578,15 +576,15 @@ export default function CentroCostosPage() {
                             className={
                               "rounded-full px-3 py-1 text-xs font-medium " +
                               (!form.activo
-                                ? "bg-slate-700 text-white"
+                                ? "bg-tinta-suave text-hoja"
                                 : "bg-slate-100 text-slate-600")
                             }
                           >
                             Inactivo
                           </button>
                         </div>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Si marcas un centro de costo como inactivo,
+                        <p className="mt-1 text-xs text-slate-500">
+                          Si marcas una obra como inactiva,
                           dejará de aparecer por defecto en los
                           formularios de movimientos.
                         </p>
@@ -604,13 +602,13 @@ export default function CentroCostosPage() {
                       <button
                         type="submit"
                         disabled={saving}
-                        className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 disabled:opacity-60"
+                        className="rounded-xl bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
                       >
                         {saving
                           ? "Guardando..."
                           : editing
                           ? "Guardar cambios"
-                          : "Crear centro de costo"}
+                          : "Crear obra"}
                       </button>
                     </div>
                   </form>

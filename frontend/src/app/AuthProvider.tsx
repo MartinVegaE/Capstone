@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { http, getHttpErrorMessage, SESION_EXPIRADA } from "../lib/http";
+import { http, SESION_EXPIRADA } from "../lib/http";
 import { queryClient } from "./queryClient";
 import { AuthContext, type User } from "./auth";
+import { marcarMotivoSalida } from "../lib/motivoSalida";
 
 // La sesión vive en una cookie httpOnly que el navegador envía solo; aquí solo
 // guardamos en memoria qué usuario devolvió el servidor.
@@ -26,8 +27,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // El cliente HTTP avisa cuando el servidor rechaza la sesión (expiró o fue revocada)
   useEffect(() => {
-    window.addEventListener(SESION_EXPIRADA, limpiarSesion);
-    return () => window.removeEventListener(SESION_EXPIRADA, limpiarSesion);
+    const alExpirar = () => {
+      marcarMotivoSalida("expirada");
+      limpiarSesion();
+    };
+    window.addEventListener(SESION_EXPIRADA, alExpirar);
+    return () => window.removeEventListener(SESION_EXPIRADA, alExpirar);
   }, [limpiarSesion]);
 
   // Las demás pestañas se enteran al instante de un login o logout
@@ -53,13 +58,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [limpiarSesion]);
 
   const login = useCallback(async (email: string, password: string) => {
-    try {
-      const res = await http.post<{ user: User }>("/auth/login", { email, password });
-      setUser(res.data.user);
-      canalRef.current?.postMessage("login");
-    } catch (err) {
-      throw new Error(getHttpErrorMessage(err));
-    }
+    // Los errores se propagan tal cual: el login distingue credenciales, bloqueo y conexión
+    const res = await http.post<{ user: User }>("/auth/login", { email, password });
+    setUser(res.data.user);
+    canalRef.current?.postMessage("login");
   }, []);
 
   const logout = useCallback(async () => {

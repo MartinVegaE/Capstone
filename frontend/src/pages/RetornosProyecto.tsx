@@ -123,7 +123,7 @@ const RetornosProyectoPage: React.FC = () => {
     setErrorMsg(null);
 
     if (!proyectoId) {
-      setErrorMsg("Debes seleccionar un proyecto.");
+      setErrorMsg("Elige la obra.");
       return;
     }
 
@@ -145,7 +145,7 @@ const RetornosProyectoPage: React.FC = () => {
     };
 
     if (payload.items.length === 0) {
-      setErrorMsg("Debes agregar al menos un ítem con cantidad > 0.");
+      setErrorMsg("Agrega al menos un producto con una cantidad mayor a 0.");
       return;
     }
 
@@ -171,11 +171,11 @@ const RetornosProyectoPage: React.FC = () => {
       {/* Encabezado + botón */}
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
-            Retornos desde proyecto
+          <h2 className="text-2xl font-bold text-slate-900">
+            Devoluciones desde obra
           </h2>
           <p className="text-sm text-slate-500">
-            Registra materiales que vuelven desde los proyectos a bodega y
+            Registra el material que vuelve desde las obras a bodega y
             revisa el historial de retornos.
           </p>
         </div>
@@ -187,23 +187,23 @@ const RetornosProyectoPage: React.FC = () => {
               resetForm();
               setOpenForm(true);
             }}
-            className="inline-flex items-center justify-center rounded-full bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+            className="inline-flex items-center justify-center rounded-full bg-primario px-4 py-2 text-sm font-medium text-blanco shadow-sm hover:bg-primario-hover"
           >
-            + Nuevo retorno desde proyecto
+            + Nueva devolución desde obra
           </button>
         )}
       </div>
 
       {/* Formulario (panel) */}
       {openForm && puedeEscribir && (
-        <div className="rounded-2xl border border-sky-100 bg-sky-50/60 p-4 shadow-sm">
+        <div className="rounded-2xl border border-marca-100 bg-marca-50/60 p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-sky-900">
-                Nuevo retorno desde proyecto
+              <h3 className="text-sm font-semibold text-marca-900">
+                Nueva devolución desde obra
               </h3>
-              <p className="text-xs text-sky-700">
-                Selecciona el proyecto y los ítems que regresan a bodega.
+              <p className="text-xs text-marca-700">
+                Elige la obra y los productos que vuelven a bodega.
               </p>
             </div>
             <button
@@ -212,7 +212,7 @@ const RetornosProyectoPage: React.FC = () => {
                 resetForm();
                 setOpenForm(false);
               }}
-              className="text-xs font-medium text-sky-800 hover:text-sky-900"
+              className="text-xs font-medium text-marca-800 hover:text-marca-900"
             >
               Cerrar
             </button>
@@ -229,14 +229,14 @@ const RetornosProyectoPage: React.FC = () => {
             <div className="grid gap-3 md:grid-cols-3">
               <div className="md:col-span-1">
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Proyecto
+                  Obra
                 </label>
                 <select
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                   value={proyectoId}
                   onChange={(e) => setProyectoId(e.target.value)}
                 >
-                  <option value="">Seleccionar proyecto…</option>
+                  <option value="">Elegir obra…</option>
                   {proyectos.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nombre}
@@ -250,7 +250,7 @@ const RetornosProyectoPage: React.FC = () => {
                   Número de documento
                 </label>
                 <input
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                   placeholder="Guía, nota, etc."
                   value={documento}
                   onChange={(e) => setDocumento(e.target.value)}
@@ -262,7 +262,7 @@ const RetornosProyectoPage: React.FC = () => {
                   Observación (opcional)
                 </label>
                 <input
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                   placeholder="Motivo del retorno…"
                   value={observacion}
                   onChange={(e) => setObservacion(e.target.value)}
@@ -274,14 +274,14 @@ const RetornosProyectoPage: React.FC = () => {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Ítems del retorno
+                  Productos que vuelven
                 </h4>
                 <button
                   type="button"
                   onClick={addItemRow}
-                  className="text-xs font-medium text-sky-700 hover:text-sky-900"
+                  className="text-xs font-medium text-marca-700 hover:text-marca-900"
                 >
-                  + Agregar ítem
+                  + Agregar otro producto
                 </button>
               </div>
 
@@ -292,11 +292,11 @@ const RetornosProyectoPage: React.FC = () => {
                     className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 md:grid-cols-[1fr,120px,auto]"
                   >
                     <div className="flex flex-col gap-1">
-                      <label className="text-[11px] font-medium text-slate-600">
-                        SKU
+                      <label className="text-xs font-medium text-slate-600">
+                        Código
                       </label>
                       <input
-                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                         placeholder="Ej: EXT-0001"
                         value={it.sku}
                         onChange={(e) =>
@@ -306,13 +306,13 @@ const RetornosProyectoPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-col gap-1">
-                      <label className="text-[11px] font-medium text-slate-600">
+                      <label className="text-xs font-medium text-slate-600">
                         Cantidad
                       </label>
                       <input
                         type="number"
                         min={1}
-                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm focus:border-marca-500 focus:outline-none focus:ring-1 focus:ring-marca-500"
                         value={it.cantidad}
                         onChange={(e) =>
                           handleItemChange(idx, "cantidad", e.target.value)
@@ -351,7 +351,7 @@ const RetornosProyectoPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-full bg-sky-600 px-4 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-sky-700 disabled:opacity-60"
+                className="rounded-full bg-primario px-4 py-1.5 text-xs font-medium text-blanco shadow-sm hover:bg-primario-hover disabled:opacity-60"
               >
                 {saving ? "Guardando..." : "Registrar retorno"}
               </button>
@@ -383,7 +383,7 @@ const RetornosProyectoPage: React.FC = () => {
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                   <th className="px-2 py-2">Fecha</th>
-                  <th className="px-2 py-2">Proyecto</th>
+                  <th className="px-2 py-2">Obra</th>
                   <th className="px-2 py-2">Documento</th>
                   <th className="px-2 py-2">Observación</th>
                   <th className="px-2 py-2">Ítems</th>
@@ -393,7 +393,7 @@ const RetornosProyectoPage: React.FC = () => {
                 {retornos.map((m) => (
                   <tr key={m.id} className="border-b border-slate-100">
                     <td className="px-2 py-2 text-xs text-slate-600">
-                      {new Date(m.fecha).toLocaleString()}
+                      {new Date(m.fecha).toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" })}
                     </td>
                     <td className="px-2 py-2 text-sm text-slate-800">
                       {m.proyecto}

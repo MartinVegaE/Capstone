@@ -1,188 +1,140 @@
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ChevronRight,
+  Search,
+  TriangleAlert,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
+import { useAuth, usePuedeEscribir } from "../app/auth";
+import { http } from "../lib/http";
+import { TEXTOS } from "../textos";
 
-export default function DashboardPage() {
-  const now = new Date();
+const T = TEXTOS.inicio;
 
-  const today = new Intl.DateTimeFormat("es-CL", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(now);
+type ProductoResumen = {
+  id: number;
+  sku: string;
+  nombre: string;
+  stock: number;
+  stockMinimo?: number | null;
+};
 
-  return (
-    <section className="w-full px-6 pb-6">
-      {/* Encabezado */}
-      <header className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.18em] text-rose-500">
-            Fire Prevention · Inventario
-          </p>
-          
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Revisa de un vistazo el estado del inventario, registra movimientos
-            críticos y navega rápidamente a los módulos de trabajo diario:
-            productos, proyectos, proveedores y devoluciones.
-          </p>
-        </div>
+type Tarea = { to: string; titulo: string; detalle: string; icono: LucideIcon };
 
-        <div className="flex flex-col items-start gap-2 text-xs sm:items-end">
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1 shadow-sm backdrop-blur">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span className="font-medium text-slate-700">
-              Sistema operativo
-            </span>
-            <span className="text-slate-400">·</span>
-            <span className="text-slate-500 capitalize">{today}</span>
-          </div>
-          <p className="text-[11px] text-slate-500">
-            Tip: puedes volver aquí en cualquier momento desde el menú lateral.
-          </p>
-        </div>
-      </header>
+const TAREAS_ESCRITURA: Tarea[] = [
+  { to: "/ingresos?nuevo=1", titulo: T.recibir, detalle: T.recibirDetalle, icono: ArrowDownToLine },
+  { to: "/movimientos?nuevo=salida", titulo: T.sacar, detalle: T.sacarDetalle, icono: ArrowUpFromLine },
+  { to: "/movimientos?nuevo=retorno", titulo: T.devolver, detalle: T.devolverDetalle, icono: Undo2 },
+  { to: "/productos", titulo: T.buscar, detalle: T.buscarDetalle, icono: Search },
+];
 
-      {/* Tarjetas principales */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <DashboardCard
-          accent="indigo"
-          icon="📦"
-          title="Inventario de productos"
-          description="Mantén el catálogo al día, controla stock mínimo y revisa movimientos de entrada y salida."
-          primaryLink={{ to: "/productos", label: "Ir a productos" }}
-          chips={["SKUs críticos", "Stock mínimo", "Lotes en tránsito"]}
-        />
+const TAREAS_LECTURA: Tarea[] = [
+  { to: "/productos", titulo: T.buscar, detalle: T.buscarDetalle, icono: Search },
+  { to: "/movimientos", titulo: T.verSalidas, detalle: T.verSalidasDetalle, icono: ArrowUpFromLine },
+];
 
-        <DashboardCard
-          accent="emerald"
-          icon="🏗️"
-          title="Proyectos y obras"
-          description="Gestiona las salidas hacia obra y los retornos al inventario para mantener trazabilidad por proyecto."
-          primaryLink={{
-            to: "/movimientos",
-            label: "Salidas a proyectos",
-          }}
-          chips={["Material en obra", "Devoluciones pendientes"]}
-        />
-
-        <DashboardCard
-          accent="rose"
-          icon="🤝"
-          title="Proveedores y devoluciones"
-          description="Administra el maestro de proveedores y registra devoluciones de materiales hacia ellos."
-          primaryLink={{ to: "/proveedores", label: "Ver proveedores" }}
-          chips={["OC abiertas", "Garantías", "Material defectuoso"]}
-        />
-      </div>
-    </section>
-  );
+// Productos cuyo stock llegó a su mínimo o menos, primero los más urgentes
+function stockBajo(productos: ProductoResumen[]): ProductoResumen[] {
+  return productos
+    .filter((p) => (p.stockMinimo ?? 0) > 0 && p.stock <= (p.stockMinimo ?? 0))
+    .sort((a, b) => a.stock / (a.stockMinimo || 1) - b.stock / (b.stockMinimo || 1));
 }
 
-type Accent = "indigo" | "emerald" | "rose";
+const fechaHoy = () =>
+  new Intl.DateTimeFormat("es-CL", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
-type DashboardCardProps = {
-  accent: Accent;
-  icon: string;
-  title: string;
-  description: string;
-  primaryLink: { to: string; label: string };
-  secondaryLinks?: { to: string; label: string }[];
-  chips?: string[];
-};
+export default function DashboardPage() {
+  const { user } = useAuth();
+  const puedeEscribir = usePuedeEscribir();
+  const tareas = puedeEscribir ? TAREAS_ESCRITURA : TAREAS_LECTURA;
 
-const accentStyles: Record<
-  Accent,
-  {
-    card: string;
-    badge: string;
-    button: string;
-    buttonHover: string;
-  }
-> = {
-  indigo: {
-    card:
-      "border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-slate-50",
-    badge: "bg-indigo-100 text-indigo-700",
-    button: "bg-indigo-600",
-    buttonHover: "hover:bg-indigo-700",
-  },
-  emerald: {
-    card:
-      "border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-slate-50",
-    badge: "bg-emerald-100 text-emerald-700",
-    button: "bg-emerald-600",
-    buttonHover: "hover:bg-emerald-700",
-  },
-  rose: {
-    card:
-      "border-rose-100 bg-gradient-to-br from-rose-50 via-white to-slate-50",
-    badge: "bg-rose-100 text-rose-700",
-    button: "bg-rose-500",
-    buttonHover: "hover:bg-rose-600",
-  },
-};
+  // Clave bajo ["productos"]: se actualiza sola cuando cambia el inventario
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["productos", "inicio-stock-bajo"],
+    queryFn: async () => stockBajo((await http.get<ProductoResumen[]>("/productos")).data),
+  });
 
-function DashboardCard({
-  accent,
-  icon,
-  title,
-  description,
-  primaryLink,
-  secondaryLinks = [],
-  chips = [],
-}: DashboardCardProps) {
-  const styles = accentStyles[accent];
+  const nombre = user?.email.split("@")[0] ?? "";
+  const hoy = fechaHoy();
 
   return (
-    <section
-      className={`flex h-full flex-col rounded-2xl border p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${styles.card}`}
-    >
-      <div className="flex-1">
-        <div className="mb-3 flex items-center gap-3">
-          <div
-            className={`flex h-9 w-9 items-center justify-center rounded-2xl text-lg shadow-sm ${styles.badge}`}
-          >
-            <span aria-hidden>{icon}</span>
-          </div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-        </div>
-        <p className="text-sm text-slate-600">{description}</p>
+    <div className="space-y-8">
+      <header>
+        <p className="text-sm text-tinta-suave first-letter:uppercase">{hoy}</p>
+        <h1 className="mt-1 font-titulo text-3xl font-bold text-tinta">
+          {T.saludo}, {nombre}
+        </h1>
+      </header>
 
-        {chips.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {chips.map((chip) => (
-              <span
-                key={chip}
-                className="rounded-full bg-white/70 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 shadow-sm"
-              >
-                {chip}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-4 space-y-2">
-        <Link
-          to={primaryLink.to}
-          className={`inline-flex w-full justify-center rounded-xl px-3 py-2 text-sm font-medium text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900 ${styles.button} ${styles.buttonHover}`}
-        >
-          {primaryLink.label}
-        </Link>
-
-        {secondaryLinks.length > 0 && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            {secondaryLinks.map((link) => (
+      <section aria-labelledby="inicio-tareas">
+        <h2 id="inicio-tareas" className="mb-3 text-xl font-bold text-tinta">
+          {T.pregunta}
+        </h2>
+        <ul className={`grid gap-3 sm:grid-cols-2 ${tareas.length > 2 ? "2xl:grid-cols-4" : ""}`}>
+          {tareas.map(({ to, titulo, detalle, icono: Icono }) => (
+            <li key={to}>
               <Link
-                key={link.to}
-                to={link.to}
-                className="rounded-full border border-slate-200 bg-white/70 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                to={to}
+                className="group flex h-full min-h-24 items-center gap-4 rounded-lg border border-borde bg-hoja p-4 shadow-sm transition-colors hover:border-marca-500 hover:bg-marca-50"
               >
-                {link.label}
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-primario text-blanco">
+                  <Icono aria-hidden className="h-6 w-6" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-semibold text-tinta">{titulo}</span>
+                  <span className="block text-sm text-tinta-suave">{detalle}</span>
+                </span>
+                <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-tinta-suave group-hover:text-marca-700" />
               </Link>
-            ))}
-          </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="inicio-stock">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="inicio-stock" className="text-xl font-bold text-tinta">
+            {T.stockBajo}
+            {data && data.length > 0 && <span className="text-tinta-suave"> ({data.length})</span>}
+          </h2>
+          <Link to="/productos" className="text-sm font-semibold text-marca-700 underline-offset-4 hover:underline">
+            {T.verTodos}
+          </Link>
+        </div>
+
+        {isLoading && <p className="text-sm text-tinta-suave">{T.stockBajoCargando}</p>}
+        {isError && <p className="text-sm text-red-700">{T.stockBajoError}</p>}
+        {data && data.length === 0 && (
+          <p className="rounded-lg border border-borde bg-hoja px-4 py-3 text-sm text-tinta-suave">{T.stockBajoNada}</p>
         )}
-      </div>
-    </section>
+
+        {data && data.length > 0 && (
+          <ul className="divide-y divide-borde overflow-hidden rounded-lg border border-borde bg-hoja">
+            {data.slice(0, 8).map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-tinta">{p.nombre}</div>
+                  <div className="text-sm text-tinta-suave">{p.sku}</div>
+                </div>
+                <div className="text-sm text-tinta">
+                  {T.quedan} <strong>{p.stock}</strong>{" "}
+                  <span className="text-tinta-suave">
+                    ({T.minimo} {p.stockMinimo})
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                  <TriangleAlert aria-hidden className="h-3.5 w-3.5" />
+                  {T.stockBajoEtiqueta}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
