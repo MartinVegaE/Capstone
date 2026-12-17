@@ -147,5 +147,5 @@ backend/
 frontend/
   src/pages/          Pantallas
   src/lib/            Cliente HTTP y configuración
-document/             Documentación académica del proyecto
+document/             Entregables del proyecto de título (requisitos, arquitectura 4+1, BPMN, pruebas)
 ```
