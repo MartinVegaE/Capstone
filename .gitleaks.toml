@@ -1,0 +1,7 @@
+# Escaneo de secretos (gitleaks): reglas por defecto + excepciones justificadas.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Contraseñas inventadas de los tests de integración (usuarios que se crean y borran en el schema test)"
+paths = ['''^backend/tests/''']

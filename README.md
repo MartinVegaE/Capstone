@@ -1,5 +1,7 @@
 # Fire Stock: inventario de bodega para Fire Prevention
 
+[![CI](https://github.com/MartinVegaE/Capstone/actions/workflows/ci.yml/badge.svg)](https://github.com/MartinVegaE/Capstone/actions/workflows/ci.yml)
+
 Sistema web de inventario hecho para **Fire Prevention SPA**, empresa chilena que instala sistemas contra incendios. Reemplaza el control en planillas: registra cada compra que entra a bodega, cada salida de material a una obra y lo que vuelve, y valoriza el stock con precio promedio ponderado (PPP). Está pensado para trabajadores con poca experiencia digital, que lo usan desde el PC de la bodega, el celular o una tablet.
 
 ## Qué hace
@@ -100,6 +102,8 @@ Inicia sesión con el `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` que definiste e
 cd backend
 npm test        # usa el schema "test" de la base de datos, no toca tus datos
 ```
+
+En cada push y pull request, [GitHub Actions](.github/workflows/ci.yml) corre los tests del backend sobre PostgreSQL, el lint y el build del frontend, `npm audit` y un escaneo de secretos con [gitleaks](.gitleaks.toml) sobre todo el historial.
 
 ### Datos de prueba (opcional)
 
