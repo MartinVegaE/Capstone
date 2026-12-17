@@ -11,19 +11,41 @@ Sistema web de inventario hecho para **Fire Prevention SPA**, empresa chilena qu
 - **Salidas y retornos de obra**: cada salida queda asociada a una obra (centro de costo), y solo se puede retornar lo que salió a esa obra.
 - **Devoluciones a proveedor** con nota de crédito.
 - **Kardex completo**: cada movimiento de stock guarda quién lo hizo, cuándo, a qué obra fue y a qué costo, así el stock siempre cuadra con sus movimientos.
-- **Usuarios y roles** (Administrador, Bodega, Supervisor y Chofer): solo Administrador y Bodega pueden modificar datos.
-- **Reportes en CSV** de valorización y centros de costo.
+- **Usuarios y roles** (Administrador, Bodeguero, Supervisor y Chofer): solo Administrador y Bodeguero pueden modificar datos.
+- **Reportes en planilla (CSV)** de valorización y obras.
+- **Interfaz para la bodega**: funciona en computador, celular y tablet, con texto grande, palabras de bodega (obra, salida, recepción) y tema claro u oscuro.
+
+## Capturas
+
+| Inicio | Inventario de productos |
+|---|---|
+| ![Inicio: tareas del día y productos con stock bajo](.github/capturas/inicio.png) | ![Inventario con fotos, stock y costo promedio](.github/capturas/productos.png) |
+| **Salidas y devoluciones de obra** | **Tema oscuro** |
+| ![Movimientos de material hacia y desde cada obra](.github/capturas/salidas.png) | ![Inventario en tema oscuro](.github/capturas/productos-oscuro.png) |
+
+<p align="center">
+  <img src=".github/capturas/login.png" alt="Ingreso al sistema" width="49%">
+</p>
+
+En el celular, el menú pasa a una barra inferior con las tareas principales:
+
+<p align="center">
+  <img src=".github/capturas/movil-inicio.png" alt="Inicio en el celular" width="260">
+  &nbsp;&nbsp;
+  <img src=".github/capturas/movil-salida.png" alt="Formulario de salida a obra en el celular" width="260">
+</p>
 
 ## Contexto del proyecto
 
 - **Proyecto de título (Capstone)** de Ingeniería en Informática, mención Calidad de Software, Duoc UC, 2025. Lo desarrollamos en equipo Monserrat Vilches, Nicolás Yáñez, Vicente Gutiérrez y Martín Vega, con Scrum, historias de usuario, plan y matriz de pruebas, y validación con usuarios reales de la bodega. La documentación académica está en [`document/`](document/).
-- **Continuación (2026):** después del título, Martín Vega retomó el sistema para dejarlo listo para producción, en seis etapas:
+- **Continuación (2026):** después del título, Martín Vega retomó el sistema para dejarlo listo para producción, en siete etapas:
   1. Base reproducible: migración de SQLite a PostgreSQL y limpieza de código sobrante.
   2. Autenticación real: sesión JWT en cookie `httpOnly`, permisos por rol y límite de intentos de login.
   3. Integridad del inventario: bloqueo de filas en operaciones simultáneas, restricciones en la base de datos y trazabilidad de cada ajuste.
   4. Backend modular: rutas y servicios separados, validación con zod y errores sin detalles internos.
   5. Frontend: un solo cliente HTTP, permisos visibles en la interfaz y lint limpio.
   6. Despliegue con Docker: nginx, PostgreSQL con usuario sin privilegios y respaldos diarios automáticos (ver [DEPLOY.md](DEPLOY.md)).
+  7. Interfaz y calidad: rediseño para celular y usuarios con poca experiencia digital, CI en GitHub Actions y escaneo de secretos.
 
 ## Tecnologías
 
