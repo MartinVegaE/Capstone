@@ -17,3 +17,6 @@ backend/backup/
 backups/
 deploy/certs/
 deploy/nginx/https.conf
+
+# Estado interno de la herramienta de diseño
+.impeccable/build/

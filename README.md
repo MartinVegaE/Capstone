@@ -1,6 +1,29 @@
-# Fire Stock
+# Fire Stock: inventario de bodega para Fire Prevention
 
-Sistema web de inventario para **Fire Prevention SPA**: catálogo de productos, ingresos de compra, salidas y retornos de proyectos (centros de costo), devoluciones a proveedor y valorización por precio promedio ponderado (PPP).
+Sistema web de inventario hecho para **Fire Prevention SPA**, empresa chilena que instala sistemas contra incendios. Reemplaza el control en planillas: registra cada compra que entra a bodega, cada salida de material a una obra y lo que vuelve, y valoriza el stock con precio promedio ponderado (PPP). Está pensado para trabajadores con poca experiencia digital, que lo usan desde el PC de la bodega, el celular o una tablet.
+
+## Qué hace
+
+- **Inventario de productos** con foto, código, categoría y stock al día.
+- **Recepciones de compra** con factura o guía de despacho, que actualizan el stock y el PPP.
+- **Salidas y retornos de obra**: cada salida queda asociada a una obra (centro de costo), y solo se puede retornar lo que salió a esa obra.
+- **Devoluciones a proveedor** con nota de crédito.
+- **Kardex completo**: cada movimiento de stock guarda quién lo hizo, cuándo, a qué obra fue y a qué costo, así el stock siempre cuadra con sus movimientos.
+- **Usuarios y roles** (Administrador, Bodega, Supervisor y Chofer): solo Administrador y Bodega pueden modificar datos.
+- **Reportes en CSV** de valorización y centros de costo.
+
+## Contexto del proyecto
+
+- **Proyecto de título (Capstone)** de Ingeniería en Informática, mención Calidad de Software, Duoc UC, 2025. Lo desarrollamos en equipo Monserrat Vilches, Nicolás Yáñez, Vicente Gutiérrez y Martín Vega, con Scrum, historias de usuario, plan y matriz de pruebas, y validación con usuarios reales de la bodega. La documentación académica está en [`document/`](document/).
+- **Continuación (2026):** después del título, Martín Vega retomó el sistema para dejarlo listo para producción, en seis etapas:
+  1. Base reproducible: migración de SQLite a PostgreSQL y limpieza de código sobrante.
+  2. Autenticación real: sesión JWT en cookie `httpOnly`, permisos por rol y límite de intentos de login.
+  3. Integridad del inventario: bloqueo de filas en operaciones simultáneas, restricciones en la base de datos y trazabilidad de cada ajuste.
+  4. Backend modular: rutas y servicios separados, validación con zod y errores sin detalles internos.
+  5. Frontend: un solo cliente HTTP, permisos visibles en la interfaz y lint limpio.
+  6. Despliegue con Docker: nginx, PostgreSQL con usuario sin privilegios y respaldos diarios automáticos (ver [DEPLOY.md](DEPLOY.md)).
+
+## Tecnologías
 
 | Capa | Tecnología |
 |------|------------|
